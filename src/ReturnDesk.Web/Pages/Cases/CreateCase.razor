@@ -1,0 +1,164 @@
+@page "/cases/create"
+@inject ICaseApiService CaseApi
+@inject NavigationManager Navigation
+@using ReturnDesk.Web.Services
+
+<h1>Yeni İade/Garanti Talebi</h1>
+
+<div class="card">
+    <div class="card-body">
+        <form @onsubmit="OnSubmit">
+            <div class="row mb-3">
+                <label class="col-sm-2 col-form-label">Sipariş Kalemi ID</label>
+                <div class="col-sm-10">
+                    <select class="form-select" @bind="selectedItemId" required>
+                        <option value="">Seçiniz...</option>
+                        @foreach (var item in availableItems)
+                        {
+                            <option value="@item.Id">@item.ProductName - @item.PricePaid.ToString("C2", new System.Globalization.CultureInfo("tr-TR"))</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="row mb-3">
+                <label class="col-sm-2 col-form-label">Talep Türü</label>
+                <div class="col-sm-10">
+                    <select class="form-select" @bind="request.Type" required>
+                        <option value="Return">İade (14 gün)</option>
+                        <option value="Warranty">Garanti (24 ay)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row mb-3">
+                <label class="col-sm-2 col-form-label">Açıklama</label>
+                <div class="col-sm-10">
+                    <textarea class="form-control" @bind="request.Description" rows="4" required placeholder="Sorunu detaylı açıklayın..."></textarea>
+                </div>
+            </div>
+
+            <div class="row mb-3">
+                <label class="col-sm-2 col-form-label">Fotoğraf URL'leri</label>
+                <div class="col-sm-10">
+                    <div class="mb-2">
+                        <input type="text" class="form-control" placeholder="Fotoğraf URL'si" @bind="newPhotoUrl" @onkeypress="AddPhotoOnEnter" />
+                    </div>
+                    @if (request.PhotoPaths.Any())
+                    {
+                        <div>
+                            @foreach (var photo in request.PhotoPaths)
+                            {
+                                <div class="d-flex align-items-center mb-1">
+                                    <img src="@photo" class="me-2 rounded" style="width: 60px; height: 60px; object-fit: cover;" />
+                                    <span class="flex-grow-1">@photo</span>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => request.PhotoPaths.Remove(photo)">Sil</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-sm-10 offset-sm-2">
+                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            <span>Oluşturuluyor...</span>
+                        }
+                        else
+                        {
+                            <span class="oi oi-check me-2"></span>
+                            <span>Talep Oluştur</span>
+                        }
+                    </button>
+                    <a href="cases" class="btn btn-outline-secondary ms-2">İptal</a>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger mt-3">@errorMessage</div>
+            }
+        </form>
+    </div>
+</div>
+
+@code {
+    private CreateCaseRequest request = new();
+    private List<OrderItemDto> availableItems = new();
+    private string newPhotoUrl = "";
+    private string errorMessage = "";
+    private bool isSubmitting = false;
+    private Guid selectedItemId = Guid.Empty;
+
+    protected override void OnInitialized()
+    {
+        LoadAvailableItems();
+    }
+
+    private void LoadAvailableItems()
+    {
+        availableItems = new()
+        {
+            new OrderItemDto(Guid.Parse("11111111-1111-1111-1111-111111111111"), "Wireless Kulaklık", 499.90m),
+            new OrderItemDto(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Bluetooth Hoparlör", 299.90m),
+            new OrderItemDto(Guid.Parse("33333333-3333-3333-3333-333333333333"), "Akıllı Saat", 1299.90m),
+            new OrderItemDto(Guid.Parse("44444444-4444-4444-4444-444444444444"), "USB-C Hub", 199.90m),
+            new OrderItemDto(Guid.Parse("55555555-5555-5555-5555-555555555555"), "USB-C Hub", 199.90m),
+        };
+    }
+
+    private void AddPhotoOnEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(newPhotoUrl))
+        {
+            request.PhotoPaths.Add(newPhotoUrl);
+            newPhotoUrl = "";
+        }
+    }
+
+    private async Task OnSubmit()
+    {
+        if (selectedItemId == Guid.Empty)
+        {
+            errorMessage = "Lütfen bir sipariş kalemi seçin.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Description))
+        {
+            errorMessage = "Açıklama boş olamaz.";
+            return;
+        }
+
+        request.OrderItemId = selectedItemId;
+        isSubmitting = true;
+        errorMessage = "";
+
+        try
+        {
+            var result = await CaseApi.CreateCaseAsync(request);
+            if (result != null)
+            {
+                Navigation.NavigateTo($"/cases/{result.Id}");
+            }
+            else
+            {
+                errorMessage = "Talep oluşturulamadı. Lütfen tekrar deneyin.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Hata: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private record OrderItemDto(Guid Id, string ProductName, decimal PricePaid);
+}

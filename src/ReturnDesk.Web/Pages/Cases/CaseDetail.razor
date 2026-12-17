@@ -1,0 +1,447 @@
+@page "/cases/{id:guid}"
+@inject ICaseApiService CaseApi
+@inject NavigationManager Navigation
+@using ReturnDesk.Web.Services
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Rendering
+
+@if (detail == null)
+{
+    <div class="text-center py-4">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Yükleniyor...</span>
+        </div>
+        <p>Yükleniyor...</p>
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Talep Detayı</h1>
+        <a href="cases" class="btn btn-outline-secondary">← Geri</a>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            @RenderCaseInfo()
+            @if (detail.PhotoPaths.Any()) { @RenderPhotos() }
+            @RenderTimeline()
+
+            @if (detail.Notifications is { Count: > 0 })
+            {
+                <div class="card mt-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Müşteri Bildirimleri</h5>
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var n in detail.Notifications)
+                        {
+                            <li class="list-group-item">
+                                <small class="text-muted">@n.At.ToString("dd.MM.yyyy HH:mm")</small><br />
+                                @n.Message
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+
+        <div class="col-md-4">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            @if (detail.Status == CaseStatus.Resolved || detail.Status == CaseStatus.Rejected)
+            {
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Bu talep kapatıldı</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted mb-0">Bu talep için artık işlem yapılamaz.</p>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card mb-3">
+                    <div class="card-header @PanelHeaderClass">
+                        <h5 class="mb-0">@PanelTitle</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">Personel Adı</label>
+                            <input type="text" class="form-control" placeholder="Adınız" @bind="employee" @bind:event="oninput" />
+                        </div>
+
+                        @if (detail.Status == CaseStatus.Received)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">Sonuç Türü</label>
+                                <select class="form-select" @bind="selectedResolution">
+                                    <option value="">Seçiniz...</option>
+                                    <option value="Refund">Para İadesi</option>
+                                    <option value="Replacement">Değişim</option>
+                                    <option value="Repair">Onarım</option>
+                                </select>
+                            </div>
+                        }
+
+                        @if (detail.Status == CaseStatus.Authorized)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">Ürün Durumu</label>
+                                <textarea class="form-control" rows="3" placeholder="Ürünün depoya geldiği durumu açıklayın..." @bind="receiveCondition" @bind:event="oninput"></textarea>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">@ReasonLabel</label>
+                                <textarea class="form-control" rows="2" placeholder="Kararın gerekçesini yazın..." @bind="reason" @bind:event="oninput"></textarea>
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">Kanıt <span class="text-muted">(isteğe bağlı)</span></label>
+                            <input type="text" class="form-control" placeholder="Ör. fotoğraf bağlantısı, kargo takip no, test raporu" @bind="evidence" @bind:event="oninput" />
+                        </div>
+
+                        @if (detail.Status == CaseStatus.Submitted)
+                        {
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-success" disabled="@(!CanDecide || isProcessing)" @onclick="OnAuthorize">Onayla</button>
+                                <button class="btn btn-danger" disabled="@(!CanDecide || isProcessing)" @onclick="OnReject">Reddet</button>
+                            </div>
+                        }
+                        else if (detail.Status == CaseStatus.Authorized)
+                        {
+                            <button class="btn btn-primary w-100" disabled="@(!CanReceive || isProcessing)" @onclick="OnReceive">Ürün Alındı</button>
+                        }
+                        else if (detail.Status == CaseStatus.Received)
+                        {
+                            <button class="btn btn-success w-100" disabled="@(!CanResolve || isProcessing)" @onclick="OnResolve">Sonuçlandır</button>
+                            @if (selectedResolution == "Refund")
+                            {
+                                <small class="text-muted d-block mt-2">Para iadesi seçilirse ödeme (simülasyon) yapılır; aynı ürün için ikinci ödeme engellenir.</small>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid id { get; set; }
+    private ReturnDesk.Web.Services.CaseDetail? detail;
+    private string employee = "";
+    private string reason = "";
+    private string evidence = "";
+    private string receiveCondition = "";
+    private string selectedResolution = "";
+    private string errorMessage = "";
+    private bool isProcessing = false;
+
+    private bool HasEmployee => !string.IsNullOrWhiteSpace(employee);
+    private bool CanDecide => HasEmployee && !string.IsNullOrWhiteSpace(reason);
+    private bool CanReceive => HasEmployee && !string.IsNullOrWhiteSpace(receiveCondition);
+    private bool CanResolve => CanDecide && !string.IsNullOrWhiteSpace(selectedResolution);
+
+    private string PanelTitle => detail?.Status switch
+    {
+        CaseStatus.Submitted => "Personel İşlemleri",
+        CaseStatus.Authorized => "Depo İşlemleri",
+        CaseStatus.Received => "Sonuçlandırma",
+        _ => "İşlemler"
+    };
+
+    private string PanelHeaderClass => detail?.Status switch
+    {
+        CaseStatus.Submitted => "bg-warning text-dark",
+        CaseStatus.Authorized => "bg-info text-white",
+        CaseStatus.Received => "bg-primary text-white",
+        _ => ""
+    };
+
+    private string ReasonLabel => detail?.Status == CaseStatus.Received ? "Gerekçe (neden bu sonuç?)" : "Gerekçe";
+
+    protected override async Task OnInitializedAsync() => await LoadDetail();
+
+    private async Task LoadDetail()
+    {
+        detail = await CaseApi.GetCaseAsync(id);
+        if (detail == null) Navigation.NavigateTo("cases");
+    }
+
+    private RenderFragment RenderCaseInfo() => (RenderTreeBuilder builder) =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "card mb-4");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "card-header d-flex justify-content-between align-items-center");
+        builder.OpenElement(4, "h5");
+        builder.AddAttribute(5, "class", "mb-0");
+        builder.AddContent(6, detail!.ProductName);
+        builder.CloseElement();
+        builder.OpenElement(7, "div");
+        builder.OpenElement(8, "span");
+        builder.AddAttribute(9, "class", "badge " + GetTypeBadge(detail.Type) + " me-2");
+        builder.AddContent(10, GetTypeText(detail.Type));
+        builder.CloseElement();
+        builder.OpenElement(11, "span");
+        builder.AddAttribute(12, "class", "badge " + GetStatusBadge(detail.Status));
+        builder.AddContent(13, GetStatusText(detail.Status));
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.OpenElement(14, "div");
+        builder.AddAttribute(15, "class", "card-body");
+        builder.OpenElement(16, "dl");
+        builder.AddAttribute(17, "class", "row mb-0");
+        AddDlItem(builder, "Tutar", detail.PricePaid.ToString("C2", new System.Globalization.CultureInfo("tr-TR")), true);
+        AddDlItem(builder, "Politika", detail.PolicyName);
+        AddDlItem(builder, "Oluşturma", detail.CreatedAt.ToString("dd.MM.yyyy HH:mm"));
+        builder.OpenElement(18, "dt");
+        builder.AddAttribute(19, "class", "col-sm-3");
+        builder.AddContent(20, "Sonuç");
+        builder.CloseElement();
+        builder.OpenElement(21, "dd");
+        builder.AddAttribute(22, "class", "col-sm-9");
+        if (detail.Resolution.HasValue)
+        {
+            builder.OpenElement(23, "span");
+            builder.AddAttribute(24, "class", "badge " + GetResolutionBadge(detail.Resolution.Value));
+            builder.AddContent(25, GetResolutionText(detail.Resolution.Value));
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(26, "Henüz sonuçlandırılmadı");
+        }
+        builder.CloseElement();
+        AddDlItem(builder, "Açıklama", detail.Description);
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    private void AddDlItem(RenderTreeBuilder builder, string label, string value, bool bold = false)
+    {
+        builder.OpenElement(0, "dt");
+        builder.AddAttribute(1, "class", "col-sm-3");
+        builder.AddContent(2, label);
+        builder.CloseElement();
+        builder.OpenElement(3, "dd");
+        builder.AddAttribute(4, "class", "col-sm-9" + (bold ? " fw-bold" : ""));
+        builder.AddContent(5, value);
+        builder.CloseElement();
+    }
+
+    private RenderFragment RenderPhotos() => (RenderTreeBuilder builder) =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "card mb-4");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "card-header");
+        builder.OpenElement(4, "h5");
+        builder.AddAttribute(5, "class", "mb-0");
+        builder.AddContent(6, "Fotoğraflar (");
+        builder.AddContent(7, detail!.PhotoPaths.Count);
+        builder.AddContent(8, ")");
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.OpenElement(9, "div");
+        builder.AddAttribute(10, "class", "card-body");
+        builder.OpenElement(11, "div");
+        builder.AddAttribute(12, "class", "row");
+        foreach (var photo in detail.PhotoPaths)
+        {
+            builder.OpenElement(13, "div");
+            builder.AddAttribute(14, "class", "col-md-4 mb-2");
+            builder.OpenElement(15, "img");
+            builder.AddAttribute(16, "src", photo);
+            builder.AddAttribute(17, "class", "img-fluid rounded");
+            builder.AddAttribute(18, "alt", "Ürün fotoğrafı");
+            builder.CloseElement();
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    private RenderFragment RenderTimeline() => (RenderTreeBuilder builder) =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "card");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "card-header");
+        builder.OpenElement(4, "h5");
+        builder.AddAttribute(5, "class", "mb-0");
+        builder.AddContent(6, "İşlem Geçmişi");
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.OpenElement(7, "div");
+        builder.AddAttribute(8, "class", "card-body");
+        if (detail!.Decisions.Any())
+        {
+            builder.OpenElement(9, "div");
+            builder.AddAttribute(10, "class", "timeline");
+            foreach (var decision in detail.Decisions)
+            {
+                builder.OpenElement(11, "div");
+                builder.AddAttribute(12, "class", "timeline-item");
+                builder.OpenElement(13, "div");
+                builder.AddAttribute(14, "class", "timeline-marker " + GetDecisionMarker(decision.NewStatus));
+                builder.CloseElement();
+                builder.OpenElement(15, "div");
+                builder.AddAttribute(16, "class", "timeline-content");
+                builder.OpenElement(17, "div");
+                builder.AddAttribute(18, "class", "d-flex justify-content-between");
+                builder.OpenElement(19, "strong");
+                builder.AddContent(20, GetStatusText(decision.NewStatus));
+                builder.CloseElement();
+                builder.OpenElement(21, "small");
+                builder.AddAttribute(22, "class", "text-muted");
+                builder.AddContent(23, decision.DecidedAt.ToString("dd.MM.yyyy HH:mm"));
+                builder.CloseElement();
+                builder.CloseElement();
+                builder.OpenElement(24, "div");
+                builder.AddAttribute(25, "class", "text-muted small");
+                builder.AddContent(26, decision.Employee);
+                builder.CloseElement();
+                builder.OpenElement(27, "div");
+                builder.AddAttribute(28, "class", "mt-1");
+                builder.AddContent(29, decision.Reason);
+                builder.CloseElement();
+                if (!string.IsNullOrEmpty(decision.Evidence))
+                {
+                    builder.OpenElement(30, "div");
+                    builder.AddAttribute(31, "class", "mt-1 text-muted small");
+                    builder.OpenElement(32, "em");
+                    builder.AddContent(33, "Kanıt: " + decision.Evidence);
+                    builder.CloseElement();
+                    builder.CloseElement();
+                }
+                builder.CloseElement();
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(34, "Henüz işlem yapılmadı.");
+        }
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    // Ortak akış: işlemi yap, başarılıysa detayı güncelle, hata olursa mesajı göster
+    private async Task Run(Func<Task<ReturnDesk.Web.Services.CaseDetail?>> action)
+    {
+        if (detail == null || isProcessing) return;
+
+        isProcessing = true;
+        errorMessage = "";
+        try
+        {
+            var result = await action();
+            if (result != null)
+            {
+                detail = result;
+                reason = "";
+                evidence = "";
+                receiveCondition = "";
+                selectedResolution = "";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "API'ye ulaşılamadı. API'nin çalıştığından emin olun.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private Task OnAuthorize() =>
+        !CanDecide ? Task.CompletedTask : Run(() => CaseApi.AuthorizeAsync(
+            detail!.Id, new AuthorizeCaseRequest(employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+
+    private Task OnReject() =>
+        !CanDecide ? Task.CompletedTask : Run(() => CaseApi.RejectAsync(
+            detail!.Id, new RejectCaseRequest(employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+
+    private Task OnReceive() =>
+        !CanReceive ? Task.CompletedTask : Run(() => CaseApi.ReceiveAsync(
+            detail!.Id, new ReceiveCaseRequest(employee.Trim(), receiveCondition.Trim(), NullIfEmpty(evidence))));
+
+    private Task OnResolve()
+    {
+        if (!CanResolve) return Task.CompletedTask;
+
+        var resolution = Enum.Parse<Resolution>(selectedResolution);
+        return Run(() => CaseApi.ResolveAsync(
+            detail!.Id, new ResolveCaseRequest(resolution, employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+    }
+
+    private string GetTypeBadge(CaseType type) => type == CaseType.Return ? "bg-warning text-dark" : "bg-info";
+    private string GetTypeText(CaseType type) => type == CaseType.Return ? "İade" : "Garanti";
+
+    private string GetStatusBadge(CaseStatus status) => status switch
+    {
+        CaseStatus.Submitted => "bg-secondary",
+        CaseStatus.Authorized => "bg-primary",
+        CaseStatus.Received => "bg-info",
+        CaseStatus.Resolved => "bg-success",
+        CaseStatus.Rejected => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private string GetStatusText(CaseStatus status) => status switch
+    {
+        CaseStatus.Submitted => "Gönderildi",
+        CaseStatus.Authorized => "Onaylandı",
+        CaseStatus.Received => "Alındı",
+        CaseStatus.Resolved => "Çözüldü",
+        CaseStatus.Rejected => "Reddedildi",
+        _ => status.ToString()
+    };
+
+    private string GetResolutionBadge(Resolution resolution) => resolution switch
+    {
+        Resolution.Refund => "bg-success",
+        Resolution.Replacement => "bg-primary",
+        Resolution.Repair => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    private string GetResolutionText(Resolution resolution) => resolution switch
+    {
+        Resolution.Refund => "Para İadesi",
+        Resolution.Replacement => "Değişim",
+        Resolution.Repair => "Onarım",
+        _ => resolution.ToString()
+    };
+
+    private string GetDecisionMarker(CaseStatus status) => status switch
+    {
+        CaseStatus.Submitted => "bg-secondary",
+        CaseStatus.Authorized => "bg-primary",
+        CaseStatus.Received => "bg-info",
+        CaseStatus.Resolved => "bg-success",
+        CaseStatus.Rejected => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

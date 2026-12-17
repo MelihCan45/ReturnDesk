@@ -1,0 +1,60 @@
+﻿@inherits LayoutComponentBase
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <a href="https://github.com" target="_blank" class="text-white">ReturnDesk v1.0</a>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<style>
+    .page {
+        display: flex;
+        flex-direction: row;
+    }
+
+    .sidebar {
+        width: 250px;
+        height: 100vh;
+        position: sticky;
+        top: 0;
+        background-color: #343a40;
+    }
+
+    main {
+        flex: 1;
+        min-height: 100vh;
+    }
+
+    .top-row {
+        height: 3.5rem;
+        background-color: #f7f7f7;
+        border-bottom: 1px solid #d6d5d5;
+        display: flex;
+        align-items: center;
+    }
+
+    .content {
+        padding: 1.5rem 2rem;
+    }
+
+    @@media (max-width: 768px) {
+        .page {
+            flex-direction: column;
+        }
+        .sidebar {
+            width: 100%;
+            height: auto;
+            position: relative;
+        }
+    }
+</style>

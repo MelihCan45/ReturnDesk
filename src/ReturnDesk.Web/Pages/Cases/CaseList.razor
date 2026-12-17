@@ -1,0 +1,142 @@
+@page "/cases/{view?}"
+@inject ICaseApiService CaseApi
+@inject NavigationManager Navigation
+@using ReturnDesk.Web.Services
+
+<h1>@PageTitle</h1>
+
+@if (isLoading)
+{
+    <div class="text-center py-4">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Yükleniyor...</span>
+        </div>
+    </div>
+}
+else if (cases == null || !cases.Any())
+{
+    <div class="alert alert-info">Henüz talep yok.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped table-hover">
+            <thead>
+                <tr>
+                    <th>Ürün</th>
+                    <th>Tutar</th>
+                    <th>Tür</th>
+                    <th>Durum</th>
+                    <th>Sonuç</th>
+                    <th>Oluşturma</th>
+                    <th>Fotoğraf</th>
+                    <th>İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in cases)
+                {
+                    <tr>
+                        <td>@c.ProductName</td>
+                        <td>@c.PricePaid.ToString("C2", new System.Globalization.CultureInfo("tr-TR"))</td>
+                        <td>
+                            <span class="badge @GetTypeBadge(c.Type)">@GetTypeText(c.Type)</span>
+                        </td>
+                        <td>
+                            <span class="badge @GetStatusBadge(c.Status)">@GetStatusText(c.Status)</span>
+                        </td>
+                        <td>
+                            @if (c.Resolution.HasValue)
+                            {
+                                <span class="badge @GetResolutionBadge(c.Resolution.Value)">@GetResolutionText(c.Resolution.Value)</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td>@c.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>
+                            @if (c.PhotoCount > 0)
+                            {
+                                <span class="badge bg-info">@c.PhotoCount</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td>
+                            <a href="cases/@c.Id" class="btn btn-sm btn-outline-primary">Detay</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public string? view { get; set; }
+
+    private List<CaseSummary>? cases;
+    private bool isLoading = true;
+    private bool showOpenOnly;
+    private string PageTitle => showOpenOnly ? "Açık Talepler" : "Tüm Talepler";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadCases();
+    }
+
+    private async Task LoadCases()
+    {
+        isLoading = true;
+        // Adres /cases/open ise yalnızca açık talepler, diğer durumlarda (/cases, /cases/all) tümü
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        showOpenOnly = path.StartsWith("cases/open", StringComparison.OrdinalIgnoreCase);
+        cases = showOpenOnly
+            ? await CaseApi.GetOpenCasesAsync()
+            : await CaseApi.GetAllCasesAsync();
+        isLoading = false;
+    }
+
+    private string GetTypeBadge(CaseType type) => type == CaseType.Return ? "bg-warning text-dark" : "bg-info";
+    private string GetTypeText(CaseType type) => type == CaseType.Return ? "İade" : "Garanti";
+
+    private string GetStatusBadge(CaseStatus status) => status switch
+    {
+        CaseStatus.Submitted => "bg-secondary",
+        CaseStatus.Authorized => "bg-primary",
+        CaseStatus.Received => "bg-info",
+        CaseStatus.Resolved => "bg-success",
+        CaseStatus.Rejected => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private string GetStatusText(CaseStatus status) => status switch
+    {
+        CaseStatus.Submitted => "Gönderildi",
+        CaseStatus.Authorized => "Onaylandı",
+        CaseStatus.Received => "Alındı",
+        CaseStatus.Resolved => "Çözüldü",
+        CaseStatus.Rejected => "Reddedildi",
+        _ => status.ToString()
+    };
+
+    private string GetResolutionBadge(Resolution resolution) => resolution switch
+    {
+        Resolution.Refund => "bg-success",
+        Resolution.Replacement => "bg-primary",
+        Resolution.Repair => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    private string GetResolutionText(Resolution resolution) => resolution switch
+    {
+        Resolution.Refund => "Para İadesi",
+        Resolution.Replacement => "Değişim",
+        Resolution.Repair => "Onarım",
+        _ => resolution.ToString()
+    };
+}

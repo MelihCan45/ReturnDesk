@@ -1,0 +1,117 @@
+@page "/"
+@inject ICaseApiService CaseApi
+@using ReturnDesk.Web.Services
+
+<h1>Dashboard</h1>
+
+@if (stats == null)
+{
+    <div class="text-center py-4">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Yükleniyor...</span>
+        </div>
+        <p>Yükleniyor...</p>
+    </div>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-white bg-primary mb-3">
+                <div class="card-header">Açık Talepler</div>
+                <div class="card-body">
+                    <h2 class="card-title">@stats.OpenCases</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-success mb-3">
+                <div class="card-header">Bugün Çözülen</div>
+                <div class="card-body">
+                    <h2 class="card-title">@stats.ResolvedToday</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-info mb-3">
+                <div class="card-header">Ort. İşlem Süresi (gün)</div>
+                <div class="card-body">
+                    <h2 class="card-title">@stats.AvgProcessingDays.ToString("F1")</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-warning mb-3">
+                <div class="card-header">Toplam Talep</div>
+                <div class="card-body">
+                    <h2 class="card-title">@totalCases</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>En Sık İade Nedenleri</h5>
+                </div>
+                <div class="card-body">
+                    @if (stats.TopReasons.Any())
+                    {
+                        <ul class="list-group">
+                            @foreach (var reason in stats.TopReasons)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    @reason.Reason
+                                    <span class="badge bg-primary rounded-pill">@reason.Count</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="text-muted">Henüz veri yok.</p>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Hızlı İşlemler</h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="cases/create" class="btn btn-primary">
+                            <span class="oi oi-plus me-2"></span> Yeni Talep Oluştur
+                        </a>
+                        <a href="cases/open" class="btn btn-outline-primary">
+                            <span class="oi oi-folder me-2"></span> Açık Talepleri Gör
+                        </a>
+                        <a href="cases" class="btn btn-outline-secondary">
+                            <span class="oi oi-list-rich me-2"></span> Tüm Talepleri Gör
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardStats? stats;
+    private int totalCases = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        stats = await CaseApi.GetDashboardStatsAsync();
+        var allCases = await CaseApi.GetAllCasesAsync();
+        totalCases = allCases.Count;
+    }
+}
