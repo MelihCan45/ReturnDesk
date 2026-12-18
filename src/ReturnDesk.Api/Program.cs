@@ -1,5 +1,7 @@
 using ReturnDesk.Api.Endpoints;
 using ReturnDesk.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using ReturnDesk.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +24,13 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ReturnDeskDbContext>();
+    await db.Database.MigrateAsync();
+    await DbSeeder.SeedIfEmptyAsync(db);
+}
 
 // Swagger UI
 if (app.Environment.IsDevelopment())

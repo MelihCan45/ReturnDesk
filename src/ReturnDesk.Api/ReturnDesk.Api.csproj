@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.*">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <ProjectReference Include="..\ReturnDesk.Application\ReturnDesk.Application.csproj" />
     <ProjectReference Include="..\ReturnDesk.Infrastructure\ReturnDesk.Infrastructure.csproj" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
