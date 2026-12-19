@@ -54,6 +54,9 @@ classDiagram
   class CaseService
   class ICaseRepository { <<interface>> }
   class IOrderRepository { <<interface>> }
+  class IPhotoStorage { <<interface>> +long MaxBytes; +SaveAsync(stream) string; +Exists(name) bool; +OpenRead(name) Stream; +ContentTypeFor(name) string }
+  class LocalPhotoStorage { -string _root; +SaveAsync(stream) string }
+  class CaseEndpoints { <<API>> }
   Order "1" o-- "1..*" OrderItem
   OrderItem "1" o-- "0..*" ReturnCase
   IEligibilityPolicy <|.. ReturnPolicy
@@ -71,6 +74,9 @@ classDiagram
   ReturnCase --> ICaseObserver
   CaseService --> ICaseRepository
   CaseService --> IOrderRepository
+  IPhotoStorage <|.. LocalPhotoStorage
+  CaseEndpoints --> CaseService
+  CaseEndpoints --> IPhotoStorage
 ```
 
 ## Sequence diagram — customer request and staff resolution
@@ -84,8 +90,14 @@ sequenceDiagram
   participant Policy as Eligibility Strategy
   participant DB as SQLite
   actor Staff
+  participant Storage as IPhotoStorage
   Customer->>Web: Sign in and submit request
-  Web->>API: POST /api/cases (Bearer JWT)
+  Web->>API: POST /api/cases/photos (each photo)
+  API->>Storage: SaveAsync(stream) — size and JPEG/PNG signature check
+  Storage-->>API: Random file name
+  API-->>Web: Photo name
+  Web->>API: POST /api/cases (Bearer JWT, photo names)
+  API->>Storage: Exists(name) for every photo
   API->>API: Validate Customer role and ownership
   API->>Service: CreateCaseAsync(request, customerId)
   Service->>DB: Load owned order item

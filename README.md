@@ -33,9 +33,11 @@ The API creates and applies EF Core migrations on startup. The SQLite database i
 - `POST /api/auth/login`
 - `GET /api/auth/me` (Bearer token)
 - `GET /api/cases/my-cases` (Customer)
+- `POST /api/cases/photos` (Customer, multipart `file`, JPEG/PNG, max 5 MB)
 - `POST /api/cases` (Customer)
 - `GET /api/cases`, `/open`, `/dashboard` (Staff)
 - `GET /api/cases/{id}` (owner Customer or Staff)
+- `GET /api/cases/{id}/photos/{fileName}` (owner Customer or Staff)
 - `POST /api/cases/{id}/authorize|reject|receive|resolve` (Staff)
 - `GET /health`
 
@@ -58,7 +60,7 @@ dotnet test
 All unit tests pass on .NET 9 SDK (see `docs/screenshots/dotnet-test.png`).
 
 ## Known limitations
-- Evidence photos are stored as URL/path references; a secure file upload endpoint with type/size validation is not implemented.
+- Evidence photos are stored on the API server's local disk (`App_Data/photos`); production should use private cloud storage and a virus scan.
 - There are no API integration tests for JWT role and ownership rules yet; current coverage is unit tests.
 - Sample orders are assigned to the first registered customer for demo purposes only.
 - The demo Staff account and JWT key in `appsettings.Development.json` are for local development only and must be replaced with user-secrets or environment variables in production.

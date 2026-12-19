@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using ReturnDesk.Application.Dtos;
+using ReturnDesk.Application.Interfaces;
 using ReturnDesk.Application.Services;
 using ReturnDesk.Domain.Rules;
 namespace ReturnDesk.Api.Endpoints;
@@ -33,9 +34,39 @@ public static class CaseEndpoints
             var detail = await service.GetCustomerCaseDetailAsync(id, customerId);
             return detail is null ? Results.NotFound() : Results.Ok(detail);
         });
-        group.MapPost("/", async (CreateCaseRequest request, ClaimsPrincipal user, CaseService service) =>
+        group.MapPost("/photos", async (IFormFile file, IPhotoStorage storage) =>
+        {
+            if (file.Length == 0) return Results.BadRequest(new { error = "No file was uploaded." });
+            if (file.Length > storage.MaxBytes) return Results.BadRequest(new { error = "Photo must be 5 MB or smaller." });
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                var path = await storage.SaveAsync(stream);
+                return Results.Ok(new { path });
+            }
+            catch (PhotoValidationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization("CustomerOnly").DisableAntiforgery(); // JWT in header, not cookies: no CSRF risk
+        group.MapGet("/{id:guid}/photos/{fileName}", async (Guid id, string fileName, ClaimsPrincipal user, CaseService service, IPhotoStorage storage) =>
+        {
+            CaseDetail? detail;
+            if (user.IsInRole("Staff")) detail = await service.GetCaseDetailAsync(id);
+            else
+            {
+                var customerId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+                if (customerId is null) return Results.Unauthorized();
+                detail = await service.GetCustomerCaseDetailAsync(id, customerId);
+            }
+            // Only photos attached to a case the caller may see are served
+            if (detail is null || !detail.PhotoPaths.Contains(fileName)) return Results.NotFound();
+            var stream = storage.OpenRead(fileName);
+            return stream is null ? Results.NotFound() : Results.File(stream, storage.ContentTypeFor(fileName));
+        });
+        group.MapPost("/", async (CreateCaseRequest request, ClaimsPrincipal user, CaseService service, IPhotoStorage storage) =>
         {
             var customerId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"); if (customerId is null) return Results.Unauthorized();
+            if (request.PhotoPaths is null) request = request with { PhotoPaths = new() };
+            if (request.PhotoPaths.Count > 5) return Results.BadRequest(new { error = "You can attach up to 5 photos." });
+            if (request.PhotoPaths.Any(p => !storage.Exists(p))) return Results.BadRequest(new { error = "One or more photos were not uploaded correctly. Please upload them again." });
             try { var detail = await service.CreateCaseAsync(request, customerId, DateTime.Now); return Results.Created($"/api/cases/{detail.Id}", detail); }
             catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization("CustomerOnly");

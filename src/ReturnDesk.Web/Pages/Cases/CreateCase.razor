@@ -40,22 +40,20 @@
             </div>
 
             <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Photo URLs</label>
+                <label class="col-sm-2 col-form-label">Photos</label>
                 <div class="col-sm-10">
-                    <div class="mb-2">
-                        <input type="text" class="form-control" placeholder="Photo URL" @bind="newPhotoUrl" @bind:event="oninput" @onkeypress="AddPhotoOnEnter" />
-                    </div>
-                    @if (request.PhotoPaths.Any())
+                    <InputFile OnChange="OnPhotosSelected" multiple accept="image/jpeg,image/png" class="form-control" disabled="@(isUploading || uploadedPhotos.Count >= MaxPhotos)" />
+                    <div class="form-text mb-2">JPEG or PNG, up to 5 MB each, maximum @MaxPhotos photos.</div>
+                    @if (isUploading)
                     {
-                        <div>
-                            @foreach (var photo in request.PhotoPaths)
-                            {
-                                <div class="d-flex align-items-center mb-1">
-                                    <img src="@photo" class="me-2 rounded" style="width: 60px; height: 60px; object-fit: cover;" />
-                                    <span class="flex-grow-1">@photo</span>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => request.PhotoPaths.Remove(photo)">Remove</button>
-                                </div>
-                            }
+                        <div class="text-muted mb-2"><span class="spinner-border spinner-border-sm me-2"></span>Uploading...</div>
+                    }
+                    @foreach (var photo in uploadedPhotos)
+                    {
+                        <div class="d-flex align-items-center mb-1">
+                            <img src="@photo.Preview" class="me-2 rounded" style="width: 60px; height: 60px; object-fit: cover;" alt="Photo preview" />
+                            <span class="flex-grow-1">@photo.FileName</span>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => uploadedPhotos.Remove(photo)">Remove</button>
                         </div>
                     }
                 </div>
@@ -63,7 +61,7 @@
 
             <div class="row">
                 <div class="col-sm-10 offset-sm-2">
-                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                    <button type="submit" class="btn btn-primary" disabled="@(isSubmitting || isUploading)">
                         @if (isSubmitting)
                         {
                             <span class="spinner-border spinner-border-sm me-2"></span>
@@ -90,7 +88,12 @@
 @code {
     private CreateCaseRequest request = new();
     private List<OrderItemDto> availableItems = new();
-    private string newPhotoUrl = "";
+    private const long MaxPhotoBytes = 5 * 1024 * 1024;
+    private const int MaxPhotos = 5;
+    private readonly List<UploadedPhoto> uploadedPhotos = new();
+    private bool isUploading;
+
+    private record UploadedPhoto(string Path, string FileName, string Preview);
     private string errorMessage = "";
     private bool isSubmitting = false;
     private Guid selectedItemId = Guid.Empty;
@@ -101,12 +104,48 @@
         catch (Exception ex) { errorMessage = "Could not load your purchased items: " + ex.Message; }
     }
 
-    private void AddPhotoOnEnter(KeyboardEventArgs e)
+    private async Task OnPhotosSelected(InputFileChangeEventArgs e)
     {
-        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(newPhotoUrl))
+        errorMessage = "";
+        if (uploadedPhotos.Count + e.FileCount > MaxPhotos)
         {
-            request.PhotoPaths.Add(newPhotoUrl);
-            newPhotoUrl = "";
+            errorMessage = $"You can attach up to {MaxPhotos} photos.";
+            return;
+        }
+
+        isUploading = true;
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(MaxPhotos))
+            {
+                if (file.ContentType is not ("image/jpeg" or "image/png"))
+                {
+                    errorMessage = $"{file.Name} is not a JPEG or PNG image.";
+                    continue;
+                }
+                if (file.Size > MaxPhotoBytes)
+                {
+                    errorMessage = $"{file.Name} is larger than 5 MB.";
+                    continue;
+                }
+
+                await using var stream = file.OpenReadStream(MaxPhotoBytes);
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory);
+                var data = memory.ToArray();
+
+                var path = await CaseApi.UploadPhotoAsync(data, file.Name, file.ContentType);
+                var preview = $"data:{file.ContentType};base64,{Convert.ToBase64String(data)}";
+                uploadedPhotos.Add(new UploadedPhoto(path, file.Name, preview));
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Photo upload failed: " + ex.Message;
+        }
+        finally
+        {
+            isUploading = false;
         }
     }
 
@@ -125,6 +164,7 @@
         }
 
         request.OrderItemId = selectedItemId;
+        request.PhotoPaths = uploadedPhotos.Select(p => p.Path).ToList();
         isSubmitting = true;
         errorMessage = "";
 
