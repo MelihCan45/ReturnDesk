@@ -6,6 +6,8 @@ namespace ReturnDesk.Web.Services;
 public interface ICaseApiService
 {
     Task<List<CaseSummary>> GetAllCasesAsync();
+    Task<List<CaseSummary>> GetMyCasesAsync();
+    Task<List<OrderItemDto>> GetMyOrdersAsync();
     Task<List<CaseSummary>> GetOpenCasesAsync();
     Task<DashboardStats?> GetDashboardStatsAsync();
     Task<CaseDetail?> GetCaseAsync(Guid id);
@@ -81,3 +83,4 @@ public record AuthorizeCaseRequest(string Employee, string Reason, string? Evide
 public record RejectCaseRequest(string Employee, string Reason, string? Evidence = null);
 public record ReceiveCaseRequest(string Employee, string Condition, string? Evidence = null);
 public record ResolveCaseRequest(Resolution Resolution, string Employee, string Reason, string? Evidence = null);
+public record OrderItemDto(Guid Id, string ProductName, decimal PricePaid, DateTime PurchasedAt);

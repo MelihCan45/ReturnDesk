@@ -61,7 +61,7 @@ public class ReturnCase
         Resolution? resolution = null, string? evidence = null)
     {
         if (string.IsNullOrWhiteSpace(employee) || string.IsNullOrWhiteSpace(reason))
-            throw new DomainException("Personel ve gerekçe zorunludur.");
+            throw new DomainException("Staff member and reason are required.");
 
         _state = next;
         Resolution = resolution;

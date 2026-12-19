@@ -1,5 +1,14 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject NavigationManager Navigation
+@using ReturnDesk.Web.Services
 
+@if (!ready)
+{
+    <div class="auth-loading">Loading ReturnDesk...</div>
+}
+else if (Auth.IsAuthenticated)
+{
 <div class="page">
     <div class="sidebar">
         <NavMenu />
@@ -7,7 +16,7 @@
 
     <main>
         <div class="top-row px-4">
-            <a href="https://github.com" target="_blank" class="text-white">ReturnDesk v1.0</a>
+            <span class="text-white">ReturnDesk | Returns & Warranty Portal</span><div class="ms-auto d-flex align-items-center gap-3"><span class="text-white small">@Auth.Email (@string.Join(", ", Auth.Roles))</span><button class="btn btn-sm btn-outline-light" @onclick="Logout">Sign out</button></div>
         </div>
 
         <article class="content px-4">
@@ -15,8 +24,27 @@
         </article>
     </main>
 </div>
+}
+else
+{
+    @Body
+}
+
+@code {
+    private bool ready;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Auth.InitializeAsync(); ready = true; StateHasChanged();
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!Auth.IsAuthenticated && path is not ("login" or "register")) Navigation.NavigateTo("/login");
+        else if (Auth.IsAuthenticated && path is "login" or "register") Navigation.NavigateTo("/");
+    }
+    private async Task Logout() { await Auth.LogoutAsync(); Navigation.NavigateTo("/login", true); }
+}
 
 <style>
+    .auth-loading { min-height: 100vh; display:flex; align-items:center; justify-content:center; color:#64748b; }
     .page {
         display: flex;
         flex-direction: row;
@@ -37,7 +65,7 @@
 
     .top-row {
         height: 3.5rem;
-        background-color: #f7f7f7;
+        background-color: #1e3a5f;
         border-bottom: 1px solid #d6d5d5;
         display: flex;
         align-items: center;

@@ -21,29 +21,29 @@ public class CustomerNotifier : ICaseObserver
 
     public void OnStatusChanged(ReturnCase returnCase, Decision decision)
     {
-        var text = $"Talebinizin yeni durumu: {StatusText(decision.NewStatus)}. Gerekçe: {decision.Reason}";
+        var text = $"Your request status has changed to: {StatusText(decision.NewStatus)}. Reason: {decision.Reason}";
 
         if (returnCase.Resolution is { } resolution)
-            text += $" Sonuç: {ResolutionText(resolution)}.";
+            text += $" Resolution: {ResolutionText(resolution)}.";
 
         Notify(decision.DecidedAt, text);
     }
 
     private static string StatusText(CaseStatus status) => status switch
     {
-        CaseStatus.Submitted => "Gönderildi",
-        CaseStatus.Authorized => "Onaylandı",
-        CaseStatus.Received => "Ürün teslim alındı",
-        CaseStatus.Resolved => "Sonuçlandı",
-        CaseStatus.Rejected => "Reddedildi",
+        CaseStatus.Submitted => "Submitted",
+        CaseStatus.Authorized => "Authorized",
+        CaseStatus.Received => "Item received",
+        CaseStatus.Resolved => "Resolved",
+        CaseStatus.Rejected => "Rejected",
         _ => status.ToString()
     };
 
     private static string ResolutionText(Resolution resolution) => resolution switch
     {
-        Resolution.Refund => "Para iadesi",
-        Resolution.Replacement => "Değişim",
-        Resolution.Repair => "Onarım",
+        Resolution.Refund => "Refund",
+        Resolution.Replacement => "Replacement",
+        Resolution.Repair => "Repair",
         _ => resolution.ToString()
     };
 }

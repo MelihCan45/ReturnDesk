@@ -34,6 +34,15 @@ public class CaseServiceTests
     }
 
     [Fact]
+    public async Task Musteri_baska_musterinin_siparisinden_talep_acamaz()
+    {
+        var (service, _) = CreateService();
+        await Assert.ThrowsAsync<DomainException>(() => service.CreateCaseAsync(
+            new CreateCaseRequest(HeadphonesId, CaseType.Return, "Product issue", new()),
+            "another-customer", DateTime.Now));
+    }
+
+    [Fact]
     public async Task Para_iadesi_secilince_odeme_gercekten_yapilir()
     {
         var (service, bank) = CreateService();
@@ -104,6 +113,6 @@ public class CaseServiceTests
 
         // Durum değişince ikinci bildirim eklenir
         Assert.Equal(2, detail.Notifications!.Count);
-        Assert.Contains("Onaylandı", detail.Notifications[1].Message);
+        Assert.Contains("Authorized", detail.Notifications[1].Message);
     }
 }

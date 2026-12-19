@@ -1,48 +1,49 @@
 @page "/cases/create"
 @inject ICaseApiService CaseApi
+@inject AuthService Auth
 @inject NavigationManager Navigation
 @using ReturnDesk.Web.Services
 
-<h1>Yeni İade/Garanti Talebi</h1>
+<h1>New Return / Warranty Request</h1>
 
 <div class="card">
     <div class="card-body">
-        <form @onsubmit="OnSubmit">
+        <form @onsubmit="OnSubmit" @onsubmit:preventDefault="true">
             <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Sipariş Kalemi ID</label>
+                <label class="col-sm-2 col-form-label">Order Item</label>
                 <div class="col-sm-10">
                     <select class="form-select" @bind="selectedItemId" required>
-                        <option value="">Seçiniz...</option>
+                        <option value="">Select an item...</option>
                         @foreach (var item in availableItems)
                         {
-                            <option value="@item.Id">@item.ProductName - @item.PricePaid.ToString("C2", new System.Globalization.CultureInfo("tr-TR"))</option>
+                            <option value="@item.Id">@item.ProductName - @item.PricePaid.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</option>
                         }
                     </select>
                 </div>
             </div>
 
             <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Talep Türü</label>
+                <label class="col-sm-2 col-form-label">Request Type</label>
                 <div class="col-sm-10">
                     <select class="form-select" @bind="request.Type" required>
-                        <option value="Return">İade (14 gün)</option>
-                        <option value="Warranty">Garanti (24 ay)</option>
+                        <option value="Return">Return (14 days)</option>
+                        <option value="Warranty">Warranty (24 months)</option>
                     </select>
                 </div>
             </div>
 
             <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Açıklama</label>
+                <label class="col-sm-2 col-form-label">Description</label>
                 <div class="col-sm-10">
-                    <textarea class="form-control" @bind="request.Description" rows="4" required placeholder="Sorunu detaylı açıklayın..."></textarea>
+                    <textarea class="form-control" @bind="request.Description" rows="4" required placeholder="Describe the issue in detail..."></textarea>
                 </div>
             </div>
 
             <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Fotoğraf URL'leri</label>
+                <label class="col-sm-2 col-form-label">Photo URLs</label>
                 <div class="col-sm-10">
                     <div class="mb-2">
-                        <input type="text" class="form-control" placeholder="Fotoğraf URL'si" @bind="newPhotoUrl" @onkeypress="AddPhotoOnEnter" />
+                        <input type="text" class="form-control" placeholder="Photo URL" @bind="newPhotoUrl" @bind:event="oninput" @onkeypress="AddPhotoOnEnter" />
                     </div>
                     @if (request.PhotoPaths.Any())
                     {
@@ -52,7 +53,7 @@
                                 <div class="d-flex align-items-center mb-1">
                                     <img src="@photo" class="me-2 rounded" style="width: 60px; height: 60px; object-fit: cover;" />
                                     <span class="flex-grow-1">@photo</span>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => request.PhotoPaths.Remove(photo)">Sil</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => request.PhotoPaths.Remove(photo)">Remove</button>
                                 </div>
                             }
                         </div>
@@ -66,15 +67,15 @@
                         @if (isSubmitting)
                         {
                             <span class="spinner-border spinner-border-sm me-2"></span>
-                            <span>Oluşturuluyor...</span>
+                            <span>Creating...</span>
                         }
                         else
                         {
                             <span class="oi oi-check me-2"></span>
-                            <span>Talep Oluştur</span>
+                            <span>Submit Request</span>
                         }
                     </button>
-                    <a href="cases" class="btn btn-outline-secondary ms-2">İptal</a>
+                    <a href="cases" class="btn btn-outline-secondary ms-2">Cancel</a>
                 </div>
             </div>
 
@@ -94,21 +95,10 @@
     private bool isSubmitting = false;
     private Guid selectedItemId = Guid.Empty;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        LoadAvailableItems();
-    }
-
-    private void LoadAvailableItems()
-    {
-        availableItems = new()
-        {
-            new OrderItemDto(Guid.Parse("11111111-1111-1111-1111-111111111111"), "Wireless Kulaklık", 499.90m),
-            new OrderItemDto(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Bluetooth Hoparlör", 299.90m),
-            new OrderItemDto(Guid.Parse("33333333-3333-3333-3333-333333333333"), "Akıllı Saat", 1299.90m),
-            new OrderItemDto(Guid.Parse("44444444-4444-4444-4444-444444444444"), "USB-C Hub", 199.90m),
-            new OrderItemDto(Guid.Parse("55555555-5555-5555-5555-555555555555"), "USB-C Hub", 199.90m),
-        };
+        try { availableItems = await CaseApi.GetMyOrdersAsync(); }
+        catch (Exception ex) { errorMessage = "Could not load your purchased items: " + ex.Message; }
     }
 
     private void AddPhotoOnEnter(KeyboardEventArgs e)
@@ -124,13 +114,13 @@
     {
         if (selectedItemId == Guid.Empty)
         {
-            errorMessage = "Lütfen bir sipariş kalemi seçin.";
+            errorMessage = "Please select an order item.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(request.Description))
         {
-            errorMessage = "Açıklama boş olamaz.";
+            errorMessage = "Description is required.";
             return;
         }
 
@@ -147,12 +137,12 @@
             }
             else
             {
-                errorMessage = "Talep oluşturulamadı. Lütfen tekrar deneyin.";
+                errorMessage = "Could not create the request. Please try again.";
             }
         }
         catch (Exception ex)
         {
-            errorMessage = $"Hata: {ex.Message}";
+            errorMessage = $"Error: {ex.Message}";
         }
         finally
         {
@@ -160,5 +150,5 @@
         }
     }
 
-    private record OrderItemDto(Guid Id, string ProductName, decimal PricePaid);
+
 }

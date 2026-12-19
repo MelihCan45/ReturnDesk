@@ -484,3 +484,7 @@ $RECYCLE.BIN/
 *.db
 *.db-wal
 *.db-shm
+
+# Hocanin verdigi kaynak PDF dosyalari
+/Project.pdf
+/Software Design Documentation .pdf

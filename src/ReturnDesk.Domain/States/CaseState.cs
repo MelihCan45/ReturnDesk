@@ -17,5 +17,5 @@ public abstract class CaseState
     public virtual CaseState Resolve() => throw NotAllowed();
 
     private DomainException NotAllowed() =>
-        new($"Bu işlem '{Status}' durumundaki talepte yapılamaz.");
+        new($"This action is not allowed while the case is in '{Status}' status.");
 }

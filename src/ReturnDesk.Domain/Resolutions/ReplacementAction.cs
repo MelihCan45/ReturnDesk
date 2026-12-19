@@ -6,5 +6,5 @@ namespace ReturnDesk.Domain.Resolutions;
 public class ReplacementAction : IResolutionAction
 {
     public Resolution Type => Resolution.Replacement;
-    public string Describe(OrderItem item) => $"{item.ProductName} yenisiyle değiştirilecek.";
+    public string Describe(OrderItem item) => $"{item.ProductName} will be replaced.";
 }

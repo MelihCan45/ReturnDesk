@@ -1,0 +1,20 @@
+@page "/register"
+@inject AuthService Auth
+@inject NavigationManager Navigation
+@using ReturnDesk.Web.Services
+<PageTitle>Create account | ReturnDesk</PageTitle>
+<div class="auth-shell"><div class="auth-card"><div class="brand-mark">RD</div><h1>Create your account</h1><p class="text-muted">Track your purchases, returns, and warranty claims.</p>
+    <EditForm Model="model" OnValidSubmit="Submit"><DataAnnotationsValidator />
+        <div class="mb-3"><label class="form-label">Email address</label><InputText class="form-control" type="email" @bind-Value="model.Email" autocomplete="email" /></div>
+        <div class="mb-3"><label class="form-label">Password</label><InputText class="form-control" type="password" @bind-Value="model.Password" autocomplete="new-password" /><div class="form-text">At least 8 characters, including upper/lowercase, a number and a symbol.</div></div>
+        <div class="mb-3"><label class="form-label">Confirm password</label><InputText class="form-control" type="password" @bind-Value="model.ConfirmPassword" autocomplete="new-password" /></div>
+        <button class="btn btn-primary w-100" type="submit" disabled="@busy">@(busy ? "Creating account..." : "Create account")</button>
+    </EditForm>
+    @if (!string.IsNullOrWhiteSpace(message)) { <div class="alert @(success ? "alert-success" : "alert-danger") mt-3">@message</div> }
+    <p class="mt-3 mb-0 text-center">Already registered? <a href="/login">Sign in</a></p>
+</div></div>
+@code {
+    private RegisterModel model = new(); private bool busy, success; private string message = "";
+    private async Task Submit() { if (model.Password != model.ConfirmPassword) { message = "Passwords do not match."; return; } busy = true; var result = await Auth.RegisterAsync(model.Email, model.Password, model.ConfirmPassword); success = result.Success; message = result.Message; busy = false; }
+    private sealed class RegisterModel { [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress] public string Email { get; set; } = ""; [System.ComponentModel.DataAnnotations.Required] public string Password { get; set; } = ""; [System.ComponentModel.DataAnnotations.Required] public string ConfirmPassword { get; set; } = ""; }
+}

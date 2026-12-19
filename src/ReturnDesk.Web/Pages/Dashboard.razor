@@ -1,117 +1,34 @@
 @page "/"
 @inject ICaseApiService CaseApi
+@inject AuthService Auth
 @using ReturnDesk.Web.Services
-
-<h1>Dashboard</h1>
-
-@if (stats == null)
+<PageTitle>Dashboard | ReturnDesk</PageTitle>
+<h1 class="page-heading">Dashboard</h1>
+@if (!string.IsNullOrWhiteSpace(errorMessage)) { <div class="alert alert-danger">@errorMessage</div> }
+@if (loading) { <div class="text-center py-5"><div class="spinner-border" role="status"></div><p class="mt-2">Loading dashboard...</p></div> }
+else if (Auth.IsStaff && stats is not null)
 {
-    <div class="text-center py-4">
-        <div class="spinner-border" role="status">
-            <span class="visually-hidden">Yükleniyor...</span>
-        </div>
-        <p>Yükleniyor...</p>
+    <div class="row g-3 mb-4">
+        <div class="col-md-3"><div class="stat-card"><span>Open Cases</span><strong>@stats.OpenCases</strong></div></div>
+        <div class="col-md-3"><div class="stat-card"><span>Resolved Today</span><strong>@stats.ResolvedToday</strong></div></div>
+        <div class="col-md-3"><div class="stat-card"><span>Avg. Processing Time</span><strong>@(stats.AvgProcessingDays < 1 ? $"{stats.AvgProcessingDays * 24:F1} hours" : $"{stats.AvgProcessingDays:F1} days")</strong></div></div>
+        <div class="col-md-3"><div class="stat-card"><span>Total Cases</span><strong>@totalCases</strong></div></div>
     </div>
+    <div class="card p-3"><h5>Top Return Reasons</h5>@if (stats.TopReasons.Any()) { <ul class="list-group list-group-flush">@foreach (var reason in stats.TopReasons) { <li class="list-group-item d-flex justify-content-between">@reason.Reason <span class="badge bg-primary">@reason.Count</span></li> }</ul> } else { <p class="text-muted mb-0">No data yet.</p> }</div>
 }
 else
 {
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card text-white bg-primary mb-3">
-                <div class="card-header">Açık Talepler</div>
-                <div class="card-body">
-                    <h2 class="card-title">@stats.OpenCases</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-success mb-3">
-                <div class="card-header">Bugün Çözülen</div>
-                <div class="card-body">
-                    <h2 class="card-title">@stats.ResolvedToday</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-info mb-3">
-                <div class="card-header">Ort. İşlem Süresi (gün)</div>
-                <div class="card-body">
-                    <h2 class="card-title">@stats.AvgProcessingDays.ToString("F1")</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-warning mb-3">
-                <div class="card-header">Toplam Talep</div>
-                <div class="card-body">
-                    <h2 class="card-title">@totalCases</h2>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header">
-                    <h5>En Sık İade Nedenleri</h5>
-                </div>
-                <div class="card-body">
-                    @if (stats.TopReasons.Any())
-                    {
-                        <ul class="list-group">
-                            @foreach (var reason in stats.TopReasons)
-                            {
-                                <li class="list-group-item d-flex justify-content-between align-items-center">
-                                    @reason.Reason
-                                    <span class="badge bg-primary rounded-pill">@reason.Count</span>
-                                </li>
-                            }
-                        </ul>
-                    }
-                    else
-                    {
-                        <p class="text-muted">Henüz veri yok.</p>
-                    }
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header">
-                    <h5>Hızlı İşlemler</h5>
-                </div>
-                <div class="card-body">
-                    <div class="d-grid gap-2">
-                        <a href="cases/create" class="btn btn-primary">
-                            <span class="oi oi-plus me-2"></span> Yeni Talep Oluştur
-                        </a>
-                        <a href="cases/open" class="btn btn-outline-primary">
-                            <span class="oi oi-folder me-2"></span> Açık Talepleri Gör
-                        </a>
-                        <a href="cases" class="btn btn-outline-secondary">
-                            <span class="oi oi-list-rich me-2"></span> Tüm Talepleri Gör
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <div class="row g-3 mb-4"><div class="col-md-4"><div class="stat-card"><span>My Requests</span><strong>@myCases.Count</strong></div></div><div class="col-md-4"><div class="stat-card"><span>Open Requests</span><strong>@myCases.Count(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected)</strong></div></div><div class="col-md-4"><div class="stat-card"><span>Completed Requests</span><strong>@myCases.Count(c => c.Status == CaseStatus.Resolved)</strong></div></div></div>
+    <div class="d-flex justify-content-between align-items-center"><div><h4>My recent requests</h4><p class="text-muted">Track the progress of your returns and warranty claims.</p></div><a class="btn btn-primary" href="cases/create">Create a request</a></div>
+    @if (!myCases.Any()) { <div class="alert alert-info">You have not submitted any requests yet.</div> } else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Product</th><th>Type</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>@foreach (var c in myCases.OrderByDescending(x => x.CreatedAt).Take(5)) { <tr><td>@c.ProductName</td><td>@c.Type</td><td>@c.Status</td><td>@c.CreatedAt.ToString("MMM dd, yyyy")</td><td><a href="cases/@c.Id">Details</a></td></tr> }</tbody></table></div> }
 }
-
 @code {
-    private DashboardStats? stats;
-    private int totalCases = 0;
-
+    private DashboardStats? stats; private List<CaseSummary> myCases = new(); private int totalCases; private bool loading = true; private string errorMessage = "";
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
-    }
-
-    private async Task LoadData()
-    {
-        stats = await CaseApi.GetDashboardStatsAsync();
-        var allCases = await CaseApi.GetAllCasesAsync();
-        totalCases = allCases.Count;
+        try { if (Auth.IsStaff) { stats = await CaseApi.GetDashboardStatsAsync(); totalCases = (await CaseApi.GetAllCasesAsync()).Count; } else { myCases = await CaseApi.GetMyCasesAsync(); } }
+        catch (HttpRequestException) { errorMessage = "Could not load dashboard data. Please sign in again and check that the API is running."; }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { loading = false; }
     }
 }

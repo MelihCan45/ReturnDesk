@@ -33,10 +33,10 @@ public class Order
     public ReturnCase OpenCase(Guid itemId, IEligibilityPolicy policy, string description, DateTime now)
     {
         var item = _items.FirstOrDefault(i => i.Id == itemId)
-            ?? throw new DomainException("Bu ürün siparişte bulunamadı.");
+            ?? throw new DomainException("This item was not found in the order.");
 
         if (!policy.IsEligible(PurchasedAt, now))
-            throw new DomainException($"Süre dolmuş ({policy.Name}).");
+            throw new DomainException($"The eligibility period has expired ({policy.Name}).");
 
         return item.OpenCase(policy.Type, policy.Name, description, now);
     }

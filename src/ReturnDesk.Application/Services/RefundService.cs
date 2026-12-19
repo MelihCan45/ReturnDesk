@@ -17,13 +17,13 @@ public class RefundService
     {
         // Para göndermeden ÖNCE tüm koşulları kontrol et
         if (returnCase.OrderItemId != item.Id || returnCase.Status != CaseStatus.Received)
-            throw new DomainException("Bu talep için para iadesi yapılamaz.");
+            throw new DomainException("A refund cannot be issued for this case.");
 
         if (string.IsNullOrWhiteSpace(employee) || string.IsNullOrWhiteSpace(reason))
-            throw new DomainException("Personel ve gerekçe zorunludur.");
+            throw new DomainException("Staff member and reason are required.");
 
         if (!_payments.Refund(item.Id, item.PricePaid))
-            throw new DomainException("Ödeme yapılamadı.");
+            throw new DomainException("Payment could not be processed.");
 
         return new RefundCreator().Resolve(item, returnCase, employee, reason, now, evidence);
     }

@@ -10,6 +10,7 @@ public class InMemoryDataStore
 {
     public List<ReturnCase> Cases { get; } = new();
     public List<Order> Orders { get; } = new();
+    public Dictionary<Guid, string> ItemOwners { get; } = new();
 
     public InMemoryDataStore()
     {
@@ -23,6 +24,7 @@ public class InMemoryDataStore
         order.AddItem(Guid.Parse("11111111-1111-1111-1111-111111111111"), "Wireless Kulaklık", 499.90m);
         order.AddItem(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Bluetooth Hoparlör", 299.90m);
         Orders.Add(order);
+        ItemOwners[Guid.Parse("11111111-1111-1111-1111-111111111111")] = "test-customer";
 
         var order2 = new Order("Ayşe Demir", DateTime.Now.AddDays(-30));
         order2.AddItem(Guid.Parse("33333333-3333-3333-3333-333333333333"), "Akıllı Saat", 1299.90m);
@@ -92,10 +94,10 @@ public class InMemoryCaseRepository : ICaseRepository
     public Task<DashboardStats> GetDashboardStatsAsync()
     {
         var openCount = _store.Cases.Count(c => c.IsOpen);
-        var resolvedToday = _store.Cases.Count(c => 
-            c.Status == CaseStatus.Resolved && 
+        var resolvedToday = _store.Cases.Count(c =>
+            c.Status == CaseStatus.Resolved &&
             c.Decisions.Any(d => d.DecidedAt.Date == DateTime.Today));
-        
+
         var avgDays = _store.Cases
             .Where(c => c.Status == CaseStatus.Resolved)
             .Select(c => (c.Decisions.Last().DecidedAt - c.CreatedAt).TotalDays)
@@ -125,6 +127,12 @@ public class InMemoryOrderRepository : IOrderRepository
 
     public Task<Order?> GetByItemIdAsync(Guid itemId)
         => Task.FromResult(_store.Orders.FirstOrDefault(o => o.Items.Any(i => i.Id == itemId)));
+
+    public Task<Order?> GetByItemIdForCustomerAsync(Guid itemId, string customerUserId)
+        => Task.FromResult(_store.ItemOwners.TryGetValue(itemId, out var owner) && owner == customerUserId ? _store.Orders.FirstOrDefault(o => o.Items.Any(i => i.Id == itemId)) : null);
+
+    public Task<List<Order>> GetByCustomerUserIdAsync(string customerUserId)
+        => Task.FromResult(_store.Orders.Where(o => o.Items.Any(i => _store.ItemOwners.TryGetValue(i.Id, out var owner) && owner == customerUserId)).ToList());
 
     public Task AddAsync(Order order)
     {

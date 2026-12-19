@@ -157,14 +157,18 @@ public sealed class SqliteCaseRepository : ICaseRepository
             c.Status == CaseStatus.Resolved &&
             c.Decisions.Any(d => d.DecidedAt.Date == DateTime.Today));
 
-        var resolvedCases = cases.Where(c => c.Status == CaseStatus.Resolved && c.Decisions.Count > 0).ToList();
+        var resolvedCases = cases
+            .Where(c => c.Status == CaseStatus.Resolved && c.Decisions.Count > 0)
+            .ToList();
+
         var avgDays = resolvedCases.Count == 0
             ? 0
-            : resolvedCases.Average(c => (c.Decisions.Last().DecidedAt - c.CreatedAt).TotalDays);
+            : resolvedCases.Average(c =>
+                (c.Decisions.Max(d => d.DecidedAt) - c.CreatedAt).TotalDays);
 
         var topReasons = cases
-            .SelectMany(c => c.Decisions)
-            .GroupBy(d => d.Reason)
+            .Where(c => !string.IsNullOrWhiteSpace(c.Description))
+            .GroupBy(c => c.Description.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => new TopReason(g.Key, g.Count()))
             .OrderByDescending(r => r.Count)
             .Take(5)
@@ -208,6 +212,23 @@ public sealed class SqliteOrderRepository : IOrderRepository
             .FirstOrDefaultAsync(o => o.Items.Any(i => i.Id == itemId));
 
         return order is null ? null : DomainMapper.ToDomain(order);
+    }
+
+    public async Task<Order?> GetByItemIdForCustomerAsync(Guid itemId, string customerUserId)
+    {
+        var order = await _db.Orders.AsNoTracking()
+            .Include(o => o.Items).ThenInclude(i => i.Cases).ThenInclude(c => c.Decisions)
+            .Include(o => o.Items).ThenInclude(i => i.Cases).ThenInclude(c => c.Photos)
+            .FirstOrDefaultAsync(o => o.CustomerUserId == customerUserId && o.Items.Any(i => i.Id == itemId));
+        return order is null ? null : DomainMapper.ToDomain(order);
+    }
+
+    public async Task<List<Order>> GetByCustomerUserIdAsync(string customerUserId)
+    {
+        var records = await _db.Orders.AsNoTracking().Where(o => o.CustomerUserId == customerUserId)
+            .Include(o => o.Items).ThenInclude(i => i.Cases).ThenInclude(c => c.Decisions)
+            .Include(o => o.Items).ThenInclude(i => i.Cases).ThenInclude(c => c.Photos).ToListAsync();
+        return records.Select(DomainMapper.ToDomain).ToList();
     }
 
     public async Task AddAsync(Order order)

@@ -26,13 +26,13 @@ public class OrderItem
     internal ReturnCase OpenCase(CaseType type, string policyName, string description, DateTime now)
     {
         if (IsRefunded)
-            throw new DomainException("Bu ürünün parası zaten iade edildi.");
+            throw new DomainException("This item has already been refunded.");
 
         if (_cases.Any(c => c.IsOpen))
-            throw new DomainException("Bu ürün için zaten açık bir talep var.");
+            throw new DomainException("An open request already exists for this item.");
 
         if (string.IsNullOrWhiteSpace(description))
-            throw new DomainException("Sorun açıklaması boş olamaz.");
+            throw new DomainException("Issue description is required.");
 
         var returnCase = new ReturnCase(Id, type, policyName, description, now);
         _cases.Add(returnCase);

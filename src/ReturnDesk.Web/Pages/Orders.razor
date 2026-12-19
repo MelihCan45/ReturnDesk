@@ -1,0 +1,79 @@
+@page "/orders"
+@using ReturnDesk.Web.Services
+@inject ICaseApiService CaseApi
+
+<PageTitle>My Orders - ReturnDesk</PageTitle>
+
+<div class="container-fluid">
+    <h1 class="mb-2">My Orders</h1>
+    <p class="text-muted mb-4">View your purchased products and submit return or warranty requests.</p>
+
+    @if (loading)
+    {
+        <p>Loading your orders...</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+    else if (orders.Count == 0)
+    {
+        <div class="alert alert-info">
+            You don't have any purchased products yet.
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Price Paid</th>
+                                <th>Purchase Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in orders)
+                            {
+                                <tr>
+                                    <td>@order.ProductName</td>
+                                    <td>@order.PricePaid.ToString("C")</td>
+                                    <td>@order.PurchasedAt.ToString("dd MMM yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<OrderItemDto> orders = new();
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            orders = await CaseApi.GetMyOrdersAsync();
+        }
+        catch (HttpRequestException)
+        {
+            error = "Could not connect to the server. Please check that the API is running.";
+        }
+        catch (Exception)
+        {
+            error = "Your orders could not be loaded. Please sign in again and try once more.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

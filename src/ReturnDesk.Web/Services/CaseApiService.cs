@@ -22,6 +22,18 @@ public class CaseApiService : ICaseApiService
         return result ?? new();
     }
 
+    public async Task<List<CaseSummary>> GetMyCasesAsync()
+    {
+        var result = await _http.GetFromJsonAsync<List<CaseSummary>>("api/cases/my-cases");
+        return result ?? new();
+    }
+
+    public async Task<List<OrderItemDto>> GetMyOrdersAsync()
+    {
+        var result = await _http.GetFromJsonAsync<List<OrderItemDto>>("api/cases/my-orders");
+        return result ?? new();
+    }
+
     public async Task<List<CaseSummary>> GetOpenCasesAsync()
     {
         var result = await _http.GetFromJsonAsync<List<CaseSummary>>("api/cases/open");

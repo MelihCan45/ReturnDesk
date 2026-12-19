@@ -10,7 +10,7 @@ public class WarrantyPolicy : IEligibilityPolicy
     public WarrantyPolicy(int months = 24) => _months = months;
 
     public CaseType Type => CaseType.Warranty;
-    public string Name => $"Garanti - {_months} ay";
+    public string Name => $"Warranty - {_months} months";
 
     public bool IsEligible(DateTime purchasedAt, DateTime now) =>
         now <= purchasedAt.AddMonths(_months);

@@ -1,5 +1,6 @@
 @page "/cases/{id:guid}"
 @inject ICaseApiService CaseApi
+@inject AuthService Auth
 @inject NavigationManager Navigation
 @using ReturnDesk.Web.Services
 @using Microsoft.AspNetCore.Components
@@ -9,16 +10,16 @@
 {
     <div class="text-center py-4">
         <div class="spinner-border" role="status">
-            <span class="visually-hidden">Yükleniyor...</span>
+            <span class="visually-hidden">Loading...</span>
         </div>
-        <p>Yükleniyor...</p>
+        <p>Loading...</p>
     </div>
 }
 else
 {
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1>Talep Detayı</h1>
-        <a href="cases" class="btn btn-outline-secondary">← Geri</a>
+        <h1>Request Details</h1>
+        <a href="cases" class="btn btn-outline-secondary">← Back</a>
     </div>
 
     <div class="row">
@@ -31,13 +32,13 @@ else
             {
                 <div class="card mt-4">
                     <div class="card-header">
-                        <h5 class="mb-0">Müşteri Bildirimleri</h5>
+                        <h5 class="mb-0">Customer Notifications</h5>
                     </div>
                     <ul class="list-group list-group-flush">
                         @foreach (var n in detail.Notifications)
                         {
                             <li class="list-group-item">
-                                <small class="text-muted">@n.At.ToString("dd.MM.yyyy HH:mm")</small><br />
+                                <small class="text-muted">@n.At.ToString("MMM dd, yyyy hh:mm tt")</small><br />
                                 @n.Message
                             </li>
                         }
@@ -52,14 +53,18 @@ else
                 <div class="alert alert-danger">@errorMessage</div>
             }
 
-            @if (detail.Status == CaseStatus.Resolved || detail.Status == CaseStatus.Rejected)
+            @if (!Auth.IsStaff)
+            {
+                <div class="card"><div class="card-header"><h5 class="mb-0">Request Status</h5></div><div class="card-body"><p class="mb-0">Your request is currently <strong>@GetStatusText(detail.Status)</strong>. You will see updates here as it is processed.</p></div></div>
+            }
+            else if (detail.Status == CaseStatus.Resolved || detail.Status == CaseStatus.Rejected)
             {
                 <div class="card">
                     <div class="card-header">
-                        <h5 class="mb-0">Bu talep kapatıldı</h5>
+                        <h5 class="mb-0">This request is closed</h5>
                     </div>
                     <div class="card-body">
-                        <p class="text-muted mb-0">Bu talep için artık işlem yapılamaz.</p>
+                        <p class="text-muted mb-0">No further actions are available for this request.</p>
                     </div>
                 </div>
             }
@@ -71,19 +76,19 @@ else
                     </div>
                     <div class="card-body">
                         <div class="mb-3">
-                            <label class="form-label">Personel Adı</label>
-                            <input type="text" class="form-control" placeholder="Adınız" @bind="employee" @bind:event="oninput" />
+                            <label class="form-label">Staff Name</label>
+                            <input type="text" class="form-control" placeholder="Your name" @bind="employee" @bind:event="oninput" />
                         </div>
 
                         @if (detail.Status == CaseStatus.Received)
                         {
                             <div class="mb-3">
-                                <label class="form-label">Sonuç Türü</label>
+                                <label class="form-label">Resolution Type</label>
                                 <select class="form-select" @bind="selectedResolution">
-                                    <option value="">Seçiniz...</option>
-                                    <option value="Refund">Para İadesi</option>
-                                    <option value="Replacement">Değişim</option>
-                                    <option value="Repair">Onarım</option>
+                                    <option value="">Select...</option>
+                                    <option value="Refund">Refund</option>
+                                    <option value="Replacement">Replacement</option>
+                                    <option value="Repair">Repair</option>
                                 </select>
                             </div>
                         }
@@ -91,40 +96,40 @@ else
                         @if (detail.Status == CaseStatus.Authorized)
                         {
                             <div class="mb-3">
-                                <label class="form-label">Ürün Durumu</label>
-                                <textarea class="form-control" rows="3" placeholder="Ürünün depoya geldiği durumu açıklayın..." @bind="receiveCondition" @bind:event="oninput"></textarea>
+                                <label class="form-label">Item Condition</label>
+                                <textarea class="form-control" rows="3" placeholder="Describe the condition of the item when it arrived at the warehouse..." @bind="receiveCondition" @bind:event="oninput"></textarea>
                             </div>
                         }
                         else
                         {
                             <div class="mb-3">
                                 <label class="form-label">@ReasonLabel</label>
-                                <textarea class="form-control" rows="2" placeholder="Kararın gerekçesini yazın..." @bind="reason" @bind:event="oninput"></textarea>
+                                <textarea class="form-control" rows="2" placeholder="Enter the reason for this decision..." @bind="reason" @bind:event="oninput"></textarea>
                             </div>
                         }
 
                         <div class="mb-3">
-                            <label class="form-label">Kanıt <span class="text-muted">(isteğe bağlı)</span></label>
-                            <input type="text" class="form-control" placeholder="Ör. fotoğraf bağlantısı, kargo takip no, test raporu" @bind="evidence" @bind:event="oninput" />
+                            <label class="form-label">Evidence <span class="text-muted">(optional)</span></label>
+                            <input type="text" class="form-control" placeholder="e.g. photo URL, tracking number, inspection report" @bind="evidence" @bind:event="oninput" />
                         </div>
 
                         @if (detail.Status == CaseStatus.Submitted)
                         {
                             <div class="d-grid gap-2">
-                                <button class="btn btn-success" disabled="@(!CanDecide || isProcessing)" @onclick="OnAuthorize">Onayla</button>
-                                <button class="btn btn-danger" disabled="@(!CanDecide || isProcessing)" @onclick="OnReject">Reddet</button>
+                                <button class="btn btn-success" disabled="@(!CanDecide || isProcessing)" @onclick="OnAuthorize">Authorize</button>
+                                <button class="btn btn-danger" disabled="@(!CanDecide || isProcessing)" @onclick="OnReject">Reject</button>
                             </div>
                         }
                         else if (detail.Status == CaseStatus.Authorized)
                         {
-                            <button class="btn btn-primary w-100" disabled="@(!CanReceive || isProcessing)" @onclick="OnReceive">Ürün Alındı</button>
+                            <button class="btn btn-primary w-100" disabled="@(!CanReceive || isProcessing)" @onclick="OnReceive">Mark as Received</button>
                         }
                         else if (detail.Status == CaseStatus.Received)
                         {
-                            <button class="btn btn-success w-100" disabled="@(!CanResolve || isProcessing)" @onclick="OnResolve">Sonuçlandır</button>
+                            <button class="btn btn-success w-100" disabled="@(!CanResolve || isProcessing)" @onclick="OnResolve">Resolve Case</button>
                             @if (selectedResolution == "Refund")
                             {
-                                <small class="text-muted d-block mt-2">Para iadesi seçilirse ödeme (simülasyon) yapılır; aynı ürün için ikinci ödeme engellenir.</small>
+                                <small class="text-muted d-block mt-2">Refunds are simulated; duplicate refunds for the same item are prevented.</small>
                             }
                         }
                     </div>
@@ -152,10 +157,10 @@ else
 
     private string PanelTitle => detail?.Status switch
     {
-        CaseStatus.Submitted => "Personel İşlemleri",
-        CaseStatus.Authorized => "Depo İşlemleri",
-        CaseStatus.Received => "Sonuçlandırma",
-        _ => "İşlemler"
+        CaseStatus.Submitted => "Staff Actions",
+        CaseStatus.Authorized => "Warehouse Actions",
+        CaseStatus.Received => "Resolution",
+        _ => "Actions"
     };
 
     private string PanelHeaderClass => detail?.Status switch
@@ -166,9 +171,9 @@ else
         _ => ""
     };
 
-    private string ReasonLabel => detail?.Status == CaseStatus.Received ? "Gerekçe (neden bu sonuç?)" : "Gerekçe";
+    private string ReasonLabel => detail?.Status == CaseStatus.Received ? "Reason (why this resolution?)" : "Reason";
 
-    protected override async Task OnInitializedAsync() => await LoadDetail();
+    protected override async Task OnInitializedAsync() { employee = Auth.Email ?? ""; await LoadDetail(); }
 
     private async Task LoadDetail()
     {
@@ -201,12 +206,12 @@ else
         builder.AddAttribute(15, "class", "card-body");
         builder.OpenElement(16, "dl");
         builder.AddAttribute(17, "class", "row mb-0");
-        AddDlItem(builder, "Tutar", detail.PricePaid.ToString("C2", new System.Globalization.CultureInfo("tr-TR")), true);
-        AddDlItem(builder, "Politika", detail.PolicyName);
-        AddDlItem(builder, "Oluşturma", detail.CreatedAt.ToString("dd.MM.yyyy HH:mm"));
+        AddDlItem(builder, "Amount", detail.PricePaid.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US")), true);
+        AddDlItem(builder, "Policy", detail.PolicyName);
+        AddDlItem(builder, "Created", detail.CreatedAt.ToString("MMM dd, yyyy hh:mm tt"));
         builder.OpenElement(18, "dt");
         builder.AddAttribute(19, "class", "col-sm-3");
-        builder.AddContent(20, "Sonuç");
+        builder.AddContent(20, "Resolution");
         builder.CloseElement();
         builder.OpenElement(21, "dd");
         builder.AddAttribute(22, "class", "col-sm-9");
@@ -219,10 +224,10 @@ else
         }
         else
         {
-            builder.AddContent(26, "Henüz sonuçlandırılmadı");
+            builder.AddContent(26, "Not resolved yet");
         }
         builder.CloseElement();
-        AddDlItem(builder, "Açıklama", detail.Description);
+        AddDlItem(builder, "Description", detail.Description);
         builder.CloseElement();
         builder.CloseElement();
         builder.CloseElement();
@@ -248,7 +253,7 @@ else
         builder.AddAttribute(3, "class", "card-header");
         builder.OpenElement(4, "h5");
         builder.AddAttribute(5, "class", "mb-0");
-        builder.AddContent(6, "Fotoğraflar (");
+        builder.AddContent(6, "Photos (");
         builder.AddContent(7, detail!.PhotoPaths.Count);
         builder.AddContent(8, ")");
         builder.CloseElement();
@@ -264,7 +269,7 @@ else
             builder.OpenElement(15, "img");
             builder.AddAttribute(16, "src", photo);
             builder.AddAttribute(17, "class", "img-fluid rounded");
-            builder.AddAttribute(18, "alt", "Ürün fotoğrafı");
+            builder.AddAttribute(18, "alt", "Product photo");
             builder.CloseElement();
             builder.CloseElement();
         }
@@ -281,7 +286,7 @@ else
         builder.AddAttribute(3, "class", "card-header");
         builder.OpenElement(4, "h5");
         builder.AddAttribute(5, "class", "mb-0");
-        builder.AddContent(6, "İşlem Geçmişi");
+        builder.AddContent(6, "Activity History");
         builder.CloseElement();
         builder.CloseElement();
         builder.OpenElement(7, "div");
@@ -306,7 +311,7 @@ else
                 builder.CloseElement();
                 builder.OpenElement(21, "small");
                 builder.AddAttribute(22, "class", "text-muted");
-                builder.AddContent(23, decision.DecidedAt.ToString("dd.MM.yyyy HH:mm"));
+                builder.AddContent(23, decision.DecidedAt.ToString("MMM dd, yyyy hh:mm tt"));
                 builder.CloseElement();
                 builder.CloseElement();
                 builder.OpenElement(24, "div");
@@ -322,7 +327,7 @@ else
                     builder.OpenElement(30, "div");
                     builder.AddAttribute(31, "class", "mt-1 text-muted small");
                     builder.OpenElement(32, "em");
-                    builder.AddContent(33, "Kanıt: " + decision.Evidence);
+                    builder.AddContent(33, "Evidence: " + decision.Evidence);
                     builder.CloseElement();
                     builder.CloseElement();
                 }
@@ -333,7 +338,7 @@ else
         }
         else
         {
-            builder.AddContent(34, "Henüz işlem yapılmadı.");
+            builder.AddContent(34, "No actions have been recorded yet.");
         }
         builder.CloseElement();
         builder.CloseElement();
@@ -360,7 +365,7 @@ else
         }
         catch (HttpRequestException)
         {
-            errorMessage = "API'ye ulaşılamadı. API'nin çalıştığından emin olun.";
+            errorMessage = "Could not reach the API. Make sure the API is running.";
         }
         catch (Exception ex)
         {
@@ -397,7 +402,7 @@ else
     }
 
     private string GetTypeBadge(CaseType type) => type == CaseType.Return ? "bg-warning text-dark" : "bg-info";
-    private string GetTypeText(CaseType type) => type == CaseType.Return ? "İade" : "Garanti";
+    private string GetTypeText(CaseType type) => type == CaseType.Return ? "Return" : "Warranty";
 
     private string GetStatusBadge(CaseStatus status) => status switch
     {
@@ -411,11 +416,11 @@ else
 
     private string GetStatusText(CaseStatus status) => status switch
     {
-        CaseStatus.Submitted => "Gönderildi",
-        CaseStatus.Authorized => "Onaylandı",
-        CaseStatus.Received => "Alındı",
-        CaseStatus.Resolved => "Çözüldü",
-        CaseStatus.Rejected => "Reddedildi",
+        CaseStatus.Submitted => "Submitted",
+        CaseStatus.Authorized => "Authorized",
+        CaseStatus.Received => "Received",
+        CaseStatus.Resolved => "Resolved",
+        CaseStatus.Rejected => "Rejected",
         _ => status.ToString()
     };
 
@@ -429,9 +434,9 @@ else
 
     private string GetResolutionText(Resolution resolution) => resolution switch
     {
-        Resolution.Refund => "Para İadesi",
-        Resolution.Replacement => "Değişim",
-        Resolution.Repair => "Onarım",
+        Resolution.Refund => "Refund",
+        Resolution.Replacement => "Replacement",
+        Resolution.Repair => "Repair",
         _ => resolution.ToString()
     };
 

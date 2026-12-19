@@ -10,7 +10,7 @@ public class ReturnPolicy : IEligibilityPolicy
     public ReturnPolicy(int days = 14) => _days = days;
 
     public CaseType Type => CaseType.Return;
-    public string Name => $"İade - {_days} gün";
+    public string Name => $"Return - {_days} days";
 
     public bool IsEligible(DateTime purchasedAt, DateTime now) =>
         now <= purchasedAt.AddDays(_days);
