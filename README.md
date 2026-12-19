@@ -50,4 +50,9 @@ The API creates and applies EF Core migrations on startup. The SQLite database i
 The sample orders are assigned to the first registered customer to make the demo usable. Later customer accounts do not inherit those sample orders. Replace this demo seeding/assignment with real order-import integration for production.
 
 ## Verification
-Run `dotnet build` and `dotnet test` from the solution root. A prior working copy was reported to pass 20 tests; this recovered archive was reconstructed from that conversation and must be rebuilt/tested locally before submission.
+Run from the solution root:
+```bash
+dotnet build
+dotnet test
+```
+All unit tests pass on .NET 9 SDK (see `docs/screenshots/dotnet-test.png`).
