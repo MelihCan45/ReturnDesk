@@ -14,6 +14,10 @@
         </div>
     </div>
 }
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
 else if (cases == null || !cases.Any())
 {
     <div class="alert alert-info">No cases found.</div>
@@ -82,6 +86,7 @@ else
 
     private List<CaseSummary>? cases;
     private bool isLoading = true;
+    private string? errorMessage;
     private bool showOpenOnly;
     private string PageTitle => showOpenOnly ? "Open Cases" : "All Cases";
 
@@ -93,12 +98,27 @@ else
     private async Task LoadCases()
     {
         isLoading = true;
-        // The open route is staff-only; customers always see their own requests.
-        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
-        showOpenOnly = path.StartsWith("cases/open", StringComparison.OrdinalIgnoreCase);
-        cases = Auth.IsStaff ? (showOpenOnly ? await CaseApi.GetOpenCasesAsync() : await CaseApi.GetAllCasesAsync()) : await CaseApi.GetMyCasesAsync();
-        if (!Auth.IsStaff && showOpenOnly) cases = cases.Where(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected).ToList();
-        isLoading = false;
+        errorMessage = null;
+        try
+        {
+            // The open route is staff-only; customers always see their own requests.
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+            showOpenOnly = path.StartsWith("cases/open", StringComparison.OrdinalIgnoreCase);
+            cases = Auth.IsStaff ? (showOpenOnly ? await CaseApi.GetOpenCasesAsync() : await CaseApi.GetAllCasesAsync()) : await CaseApi.GetMyCasesAsync();
+            if (!Auth.IsStaff && showOpenOnly) cases = cases.Where(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected).ToList();
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Could not reach the API. Make sure the API is running.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private string GetTypeBadge(CaseType type) => type == CaseType.Return ? "bg-warning text-dark" : "bg-info";

@@ -18,36 +18,36 @@ public class CaseApiService : ICaseApiService
 
     public async Task<List<CaseSummary>> GetAllCasesAsync()
     {
-        var result = await _http.GetFromJsonAsync<List<CaseSummary>>("api/cases");
+        var result = await GetAsync<List<CaseSummary>>("api/cases");
         return result ?? new();
     }
 
     public async Task<List<CaseSummary>> GetMyCasesAsync()
     {
-        var result = await _http.GetFromJsonAsync<List<CaseSummary>>("api/cases/my-cases");
+        var result = await GetAsync<List<CaseSummary>>("api/cases/my-cases");
         return result ?? new();
     }
 
     public async Task<List<OrderItemDto>> GetMyOrdersAsync()
     {
-        var result = await _http.GetFromJsonAsync<List<OrderItemDto>>("api/cases/my-orders");
+        var result = await GetAsync<List<OrderItemDto>>("api/cases/my-orders");
         return result ?? new();
     }
 
     public async Task<List<CaseSummary>> GetOpenCasesAsync()
     {
-        var result = await _http.GetFromJsonAsync<List<CaseSummary>>("api/cases/open");
+        var result = await GetAsync<List<CaseSummary>>("api/cases/open");
         return result ?? new();
     }
 
     public async Task<DashboardStats?> GetDashboardStatsAsync()
     {
-        return await _http.GetFromJsonAsync<DashboardStats>("api/cases/dashboard");
+        return await GetAsync<DashboardStats>("api/cases/dashboard");
     }
 
     public async Task<CaseDetail?> GetCaseAsync(Guid id)
     {
-        return await _http.GetFromJsonAsync<CaseDetail>($"api/cases/{id}");
+        return await GetAsync<CaseDetail>($"api/cases/{id}");
     }
 
     public Task<CaseDetail?> CreateCaseAsync(CreateCaseRequest request) =>
@@ -64,6 +64,21 @@ public class CaseApiService : ICaseApiService
 
     public Task<CaseDetail?> ResolveAsync(Guid id, ResolveCaseRequest request) =>
         PostAsync($"api/cases/{id}/resolve", request);
+
+    private async Task<T?> GetAsync<T>(string url)
+    {
+        var response = await _http.GetAsync(url);
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadFromJsonAsync<T>();
+
+        throw new ApiException(response.StatusCode switch
+        {
+            System.Net.HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+            System.Net.HttpStatusCode.Forbidden => "You do not have permission to view this page.",
+            System.Net.HttpStatusCode.NotFound => "The requested record was not found.",
+            _ => await ReadErrorAsync(response)
+        });
+    }
 
     // Başarısız olursa API'nin yazdığı hata mesajıyla ApiException fırlatır
     private async Task<CaseDetail?> PostAsync<TRequest>(string url, TRequest request)
@@ -94,6 +109,6 @@ public class CaseApiService : ICaseApiService
             // Gövde JSON değilse aşağıdaki genel mesaja düşülür
         }
 
-        return $"İşlem başarısız oldu (HTTP {(int)response.StatusCode}).";
+        return $"The operation failed (HTTP {(int)response.StatusCode}).";
     }
 }

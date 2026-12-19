@@ -43,7 +43,7 @@ public sealed class SqliteCaseRepository : ICaseRepository
             return new CaseSummary(
                 c.Id,
                 c.OrderItemId,
-                item?.ProductName ?? "Bilinmiyor",
+                item?.ProductName ?? "Unknown",
                 item?.PricePaid ?? 0,
                 c.Type,
                 c.Status,
@@ -73,7 +73,7 @@ public sealed class SqliteCaseRepository : ICaseRepository
             return new CaseSummary(
                 c.Id,
                 c.OrderItemId,
-                item?.ProductName ?? "Bilinmiyor",
+                item?.ProductName ?? "Unknown",
                 item?.PricePaid ?? 0,
                 c.Type,
                 c.Status,
@@ -258,13 +258,13 @@ public static class DbSeeder
                     new OrderItemRecord
                     {
                         Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                        ProductName = "Wireless Kulaklık",
+                        ProductName = "Wireless Headphones  ",
                         PricePaid = 499.90m
                     },
                     new OrderItemRecord
                     {
                         Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                        ProductName = "Bluetooth Hoparlör",
+                        ProductName = "Bluetooth Speaker",
                         PricePaid = 299.90m
                     }
                 ]
@@ -279,7 +279,7 @@ public static class DbSeeder
                     new OrderItemRecord
                     {
                         Id = Guid.Parse("33333333-3333-3333-3333-333333333333"),
-                        ProductName = "Akıllı Saat",
+                        ProductName = "Smart Watch",
                         PricePaid = 1299.90m
                     }
                 ]
