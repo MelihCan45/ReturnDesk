@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 # Hocanin verdigi kaynak PDF dosyalari
 /Project.pdf
 /Software Design Documentation .pdf
+
+# Uploaded evidence photos (local storage)
+App_Data/

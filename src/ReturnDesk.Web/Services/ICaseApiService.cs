@@ -16,7 +16,11 @@ public interface ICaseApiService
     Task<CaseDetail?> RejectAsync(Guid id, RejectCaseRequest request);
     Task<CaseDetail?> ReceiveAsync(Guid id, ReceiveCaseRequest request);
     Task<CaseDetail?> ResolveAsync(Guid id, ResolveCaseRequest request);
+    Task<string> UploadPhotoAsync(byte[] data, string fileName, string contentType);
+    Task<string?> GetPhotoDataUrlAsync(Guid caseId, string fileName);
 }
+
+public record UploadPhotoResponse(string Path);
 
 // DTO'lar Blazor tarafında (API ile aynı yapıda)
 public record CaseSummary(

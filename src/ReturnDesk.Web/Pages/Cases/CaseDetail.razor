@@ -178,7 +178,26 @@ else
     private async Task LoadDetail()
     {
         detail = await CaseApi.GetCaseAsync(id);
-        if (detail == null) Navigation.NavigateTo("cases");
+        if (detail == null) { Navigation.NavigateTo("cases"); return; }
+        await LoadPhotos();
+    }
+
+    // Uploaded photos are protected by the API, so they are fetched with the JWT and shown as data URLs
+    private readonly Dictionary<string, string> photoUrls = new();
+
+    private async Task LoadPhotos()
+    {
+        foreach (var photo in detail!.PhotoPaths)
+        {
+            if (photoUrls.ContainsKey(photo)) continue;
+            if (photo.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || photo.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                photoUrls[photo] = photo; // older requests stored external links
+                continue;
+            }
+            var url = await CaseApi.GetPhotoDataUrlAsync(detail.Id, photo);
+            if (url != null) photoUrls[photo] = url;
+        }
     }
 
     private RenderFragment RenderCaseInfo() => (RenderTreeBuilder builder) =>
@@ -267,7 +286,7 @@ else
             builder.OpenElement(13, "div");
             builder.AddAttribute(14, "class", "col-md-4 mb-2");
             builder.OpenElement(15, "img");
-            builder.AddAttribute(16, "src", photo);
+            builder.AddAttribute(16, "src", photoUrls.GetValueOrDefault(photo, ""));
             builder.AddAttribute(17, "class", "img-fluid rounded");
             builder.AddAttribute(18, "alt", "Product photo");
             builder.CloseElement();

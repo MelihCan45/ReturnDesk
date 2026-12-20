@@ -4,6 +4,7 @@ using ReturnDesk.Application.Interfaces;
 using ReturnDesk.Application.Services;
 using ReturnDesk.Infrastructure.Persistence;
 using ReturnDesk.Infrastructure.Simulation;
+using ReturnDesk.Infrastructure.Storage;
 
 namespace ReturnDesk.Infrastructure;
 
@@ -11,7 +12,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        string? connectionString = null)
+        string? connectionString = null,
+        string photoStoragePath = "App_Data/photos")
     {
         var dbPath = connectionString ?? "Data Source=returndesk.db";
 
@@ -26,6 +28,9 @@ public static class DependencyInjection
         services.AddSingleton<FakeBankApi>();
         services.AddSingleton<IPaymentService>(sp =>
             new FakeBankAdapter(sp.GetRequiredService<FakeBankApi>()));
+
+        // Evidence photo storage (private folder, served only through authorized endpoints)
+        services.AddSingleton<IPhotoStorage>(new LocalPhotoStorage(photoStoragePath));
 
         // Application services
         services.AddScoped<CaseService>();
