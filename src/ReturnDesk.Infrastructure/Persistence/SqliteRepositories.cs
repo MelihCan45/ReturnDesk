@@ -1,9 +1,13 @@
 using System.Reflection;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ReturnDesk.Application.Dtos;
 using ReturnDesk.Application.Interfaces;
+using ReturnDesk.Application.Services;
 using ReturnDesk.Domain.Entities;
 using ReturnDesk.Domain.Enums;
+using ReturnDesk.Domain.Observers;
+using ReturnDesk.Domain.Rules;
 using ReturnDesk.Domain.States;
 
 namespace ReturnDesk.Infrastructure.Persistence;
@@ -20,14 +24,22 @@ public sealed class SqliteCaseRepository : ICaseRepository
             .AsNoTracking()
             .Include(c => c.Decisions)
             .Include(c => c.Photos)
+            .Include(c => c.Shipments)
+            .Include(c => c.Notifications)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.Id == id);
 
         return record is null ? null : DomainMapper.ToDomain(record);
     }
 
-    public async Task<List<CaseSummary>> GetAllSummariesAsync()
+    public Task<List<CaseSummary>> GetAllSummariesAsync() => LoadSummariesAsync(_db.ReturnCases);
+
+    public Task<List<CaseSummary>> GetOpenCasesAsync() => LoadSummariesAsync(
+        _db.ReturnCases.Where(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected));
+
+    private async Task<List<CaseSummary>> LoadSummariesAsync(IQueryable<ReturnCaseRecord> query)
     {
-        var cases = await _db.ReturnCases
+        var cases = await query
             .AsNoTracking()
             .Include(c => c.Photos)
             .OrderByDescending(c => c.CreatedAt)
@@ -50,131 +62,112 @@ public sealed class SqliteCaseRepository : ICaseRepository
                 c.Resolution,
                 c.PolicyName,
                 c.CreatedAt,
-                c.Photos.Count);
-        }).ToList();
-    }
-
-    public async Task<List<CaseSummary>> GetOpenCasesAsync()
-    {
-        var openCases = await _db.ReturnCases
-            .AsNoTracking()
-            .Include(c => c.Photos)
-            .Where(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected)
-            .OrderByDescending(c => c.CreatedAt)
-            .ToListAsync();
-
-        var items = await _db.OrderItems
-            .AsNoTracking()
-            .ToDictionaryAsync(i => i.Id);
-
-        return openCases.Select(c =>
-        {
-            items.TryGetValue(c.OrderItemId, out var item);
-            return new CaseSummary(
-                c.Id,
-                c.OrderItemId,
-                item?.ProductName ?? "Unknown",
-                item?.PricePaid ?? 0,
-                c.Type,
-                c.Status,
-                c.Resolution,
-                c.PolicyName,
-                c.CreatedAt,
-                c.Photos.Count);
+                c.Photos.Count,
+                c.Category);
         }).ToList();
     }
 
     public async Task AddAsync(ReturnCase returnCase)
     {
-        var record = DomainMapper.ToRecord(returnCase);
-        _db.ReturnCases.Add(record);
-        await _db.SaveChangesAsync();
+        _db.ReturnCases.Add(DomainMapper.ToRecord(returnCase));
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsConstraintViolation(ex))
+        {
+            // Aynı anda gelen iki istekten yalnızca biri kaydedilir
+            throw new DomainException("An open request already exists for this item.");
+        }
     }
 
-    public async Task UpdateAsync(ReturnCase returnCase)
+    public async Task UpdateAsync(ReturnCase returnCase, Action? beforeCommit = null)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var existing = await _db.ReturnCases
             .Include(c => c.Decisions)
             .Include(c => c.Photos)
-            .FirstOrDefaultAsync(c => c.Id == returnCase.Id);
+            .Include(c => c.Shipments)
+            .Include(c => c.Notifications)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(c => c.Id == returnCase.Id)
+            ?? throw new DomainException("Case not found.");
 
-        if (existing is null)
-            return;
+        // Talep okunduğundan beri başka biri değiştirdiyse UPDATE hiçbir satırı etkilemez
+        _db.Entry(existing).Property(c => c.Version).OriginalValue = returnCase.Version;
+        existing.Version = returnCase.Version + 1;
+
+        if (returnCase.Resolution == Resolution.Refund && existing.Resolution != Resolution.Refund)
+        {
+            var item = await _db.OrderItems.AsNoTracking().FirstAsync(i => i.Id == returnCase.OrderItemId);
+            _db.Refunds.Add(new RefundRecord
+            {
+                OrderItemId = returnCase.OrderItemId,
+                ReturnCaseId = returnCase.Id,
+                Amount = item.PricePaid,
+                RefundedAt = returnCase.Decisions[^1].DecidedAt
+            });
+        }
 
         existing.Status = returnCase.Status;
         existing.Resolution = returnCase.Resolution;
+        AddNewChildren(existing, DomainMapper.ToRecord(returnCase));
 
-        // Yeni eklenen kararları senkronize et
-        var existingDecisionKeys = existing.Decisions
-            .Select(d => (d.NewStatus, d.Employee, d.Reason, d.DecidedAt, d.Evidence))
-            .ToHashSet();
-
-        foreach (var decision in returnCase.Decisions)
+        try
         {
-            var key = (decision.NewStatus, decision.Employee, decision.Reason, decision.DecidedAt, decision.Evidence);
-            if (!existingDecisionKeys.Contains(key))
-            {
-                existing.Decisions.Add(new DecisionRecord
-                {
-                    Id = Guid.NewGuid(),
-                    ReturnCaseId = existing.Id,
-                    NewStatus = decision.NewStatus,
-                    Employee = decision.Employee,
-                    Reason = decision.Reason,
-                    DecidedAt = decision.DecidedAt,
-                    Evidence = decision.Evidence
-                });
-            }
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainException("This case was just updated by someone else. Refresh the page and try again.");
+        }
+        catch (DbUpdateException ex) when (IsConstraintViolation(ex))
+        {
+            throw new DomainException("This item has already been refunded.");
         }
 
-        // Yeni eklenen fotoğrafları senkronize et
-        var existingPhotos = existing.Photos.Select(p => p.Path).ToHashSet();
-        foreach (var photo in returnCase.PhotoPaths)
-        {
-            if (!existingPhotos.Contains(photo))
-            {
-                existing.Photos.Add(new CasePhotoRecord
-                {
-                    Id = Guid.NewGuid(),
-                    ReturnCaseId = existing.Id,
-                    Path = photo
-                });
-            }
-        }
-
-        await _db.SaveChangesAsync();
+        beforeCommit?.Invoke();  // Hata fırlatırsa işlem onaylanmaz, kayıt geri alınır
+        await transaction.CommitAsync();
     }
 
-    public async Task<DashboardStats> GetDashboardStatsAsync()
+    // Kararlar, fotoğraflar, gönderiler ve bildirimler yalnızca eklenir; gönderilerin durumu da güncellenir
+    private void AddNewChildren(ReturnCaseRecord existing, ReturnCaseRecord updated)
     {
-        var cases = await _db.ReturnCases
-            .AsNoTracking()
-            .Include(c => c.Decisions)
-            .ToListAsync();
+        _db.Decisions.AddRange(updated.Decisions.Skip(existing.Decisions.Count));
+        _db.CasePhotos.AddRange(updated.Photos.Skip(existing.Photos.Count));
+        _db.Notifications.AddRange(updated.Notifications.Skip(existing.Notifications.Count));
 
-        var openCount = cases.Count(c => c.Status != CaseStatus.Resolved && c.Status != CaseStatus.Rejected);
-        var resolvedToday = cases.Count(c =>
-            c.Status == CaseStatus.Resolved &&
-            c.Decisions.Any(d => d.DecidedAt.Date == DateTime.Today));
+        foreach (var shipment in updated.Shipments)
+        {
+            var current = existing.Shipments.FirstOrDefault(s => s.TrackingNumber == shipment.TrackingNumber);
+            if (current is null)
+            {
+                _db.Shipments.Add(shipment);
+                continue;
+            }
+            current.Status = shipment.Status;
+            current.UpdatedAt = shipment.UpdatedAt;
+        }
+    }
 
-        var resolvedCases = cases
-            .Where(c => c.Status == CaseStatus.Resolved && c.Decisions.Count > 0)
+    private static bool IsConstraintViolation(DbUpdateException ex) =>
+        ex.InnerException is SqliteException { SqliteErrorCode: 19 };  // SQLITE_CONSTRAINT
+
+    public async Task<DashboardStats> GetDashboardStatsAsync(int overdueAfterDays)
+    {
+        var summaries = await GetAllSummariesAsync();
+        var closedAt = (await _db.Decisions
+                .AsNoTracking()
+                .Where(d => d.NewStatus == CaseStatus.Resolved || d.NewStatus == CaseStatus.Rejected)
+                .ToListAsync())
+            .ToDictionary(d => d.ReturnCaseId, d => d.DecidedAt);
+
+        var rows = summaries
+            .Select(c => new DashboardRow(c, closedAt.TryGetValue(c.Id, out var at) ? at : null))
             .ToList();
 
-        var avgDays = resolvedCases.Count == 0
-            ? 0
-            : resolvedCases.Average(c =>
-                (c.Decisions.Max(d => d.DecidedAt) - c.CreatedAt).TotalDays);
-
-        var topReasons = cases
-            .Where(c => !string.IsNullOrWhiteSpace(c.Description))
-            .GroupBy(c => c.Description.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new TopReason(g.Key, g.Count()))
-            .OrderByDescending(r => r.Count)
-            .Take(5)
-            .ToList();
-
-        return new DashboardStats(openCount, resolvedToday, avgDays, topReasons);
+        return DashboardBuilder.Build(rows, overdueAfterDays, DateTime.Now);
     }
 }
 
@@ -258,7 +251,7 @@ public static class DbSeeder
                     new OrderItemRecord
                     {
                         Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                        ProductName = "Wireless Headphones  ",
+                        ProductName = "Wireless Headphones",
                         PricePaid = 499.90m
                     },
                     new OrderItemRecord
@@ -354,7 +347,30 @@ internal static class DomainMapper
             Id = Guid.NewGuid(),
             ReturnCaseId = c.Id,
             Path = p
-        }).ToList()
+        }).ToList(),
+        Category = c.Category,
+        Version = c.Version,
+        Shipments = c.Shipments.Select((s, index) => new ShipmentRecord
+        {
+            Id = Guid.NewGuid(),
+            ReturnCaseId = c.Id,
+            Sequence = index,
+            Direction = s.Direction,
+            TrackingNumber = s.TrackingNumber,
+            Status = s.Status,
+            UpdatedAt = s.UpdatedAt
+        }).ToList(),
+        Notifications = c.Observers
+            .OfType<CustomerNotifier>()
+            .SelectMany(n => n.Notifications)
+            .Select((n, index) => new NotificationRecord
+            {
+                Id = Guid.NewGuid(),
+                ReturnCaseId = c.Id,
+                Sequence = index,
+                At = n.At,
+                Message = n.Message
+            }).ToList()
     };
 
     public static Order ToDomain(OrderRecord record)
@@ -392,22 +408,33 @@ internal static class DomainMapper
                 record.Type,
                 record.PolicyName,
                 record.Description,
-                record.CreatedAt
+                record.CreatedAt,
+                record.Category
             ],
             culture: null)!;
 
         SetBackingField(returnCase, nameof(ReturnCase.Id), record.Id);
         SetBackingField(returnCase, nameof(ReturnCase.Resolution), record.Resolution);
+        SetBackingField(returnCase, nameof(ReturnCase.Version), record.Version);
 
         var decisionsField = typeof(ReturnCase).GetField("_decisions", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var decisionsList = (List<Decision>)decisionsField.GetValue(returnCase)!;
-        foreach (var d in record.Decisions)
+        foreach (var d in record.Decisions.OrderBy(d => d.DecidedAt).ThenBy(d => d.NewStatus))
             decisionsList.Add(new Decision(d.NewStatus, d.Employee, d.Reason, d.DecidedAt, d.Evidence));
 
         var photosField = typeof(ReturnCase).GetField("_photoPaths", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var photosList = (List<string>)photosField.GetValue(returnCase)!;
         foreach (var p in record.Photos)
             photosList.Add(p.Path);
+
+        var shipmentsField = typeof(ReturnCase).GetField("_shipments", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var shipmentsList = (List<Shipment>)shipmentsField.GetValue(returnCase)!;
+        foreach (var s in record.Shipments.OrderBy(s => s.Sequence))
+            shipmentsList.Add(new Shipment(s.Direction, s.TrackingNumber, s.Status, s.UpdatedAt));
+
+        // Observer: talep her okunduğunda müşteri yeniden abone edilir, eski bildirimleri korunur
+        returnCase.Subscribe(new CustomerNotifier(
+            record.Notifications.OrderBy(n => n.Sequence).Select(n => new CaseNotification(n.At, n.Message))));
 
         var stateField = typeof(ReturnCase).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic)!;
         CaseState state = record.Status switch
