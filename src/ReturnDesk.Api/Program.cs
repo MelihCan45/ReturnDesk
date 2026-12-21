@@ -5,12 +5,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using ReturnDesk.Api.Endpoints;
-using ReturnDesk.Application;
 using ReturnDesk.Infrastructure;
 using ReturnDesk.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddInfrastructure(policies: builder.Configuration.GetSection("Policies").Get<PolicyOptions>());
+builder.Services.AddInfrastructure();
 var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("JWT Key is not configured. Set it with user-secrets.");
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ReturnDesk";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ReturnDeskClient";

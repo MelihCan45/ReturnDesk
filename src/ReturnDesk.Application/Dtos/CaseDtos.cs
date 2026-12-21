@@ -7,8 +7,7 @@ public record CreateCaseRequest(
     Guid OrderItemId,
     CaseType Type,
     string Description,
-    List<string> PhotoPaths,
-    ReasonCategory Category = ReasonCategory.Other
+    List<string> PhotoPaths
 );
 
 // Personel onay/red için
@@ -50,8 +49,7 @@ public record CaseSummary(
     Resolution? Resolution,
     string PolicyName,
     DateTime CreatedAt,
-    int PhotoCount,
-    ReasonCategory Category
+    int PhotoCount
 );
 
 // Detay görüntüleme için
@@ -68,21 +66,8 @@ public record CaseDetail(
     DateTime CreatedAt,
     List<string> PhotoPaths,
     List<DecisionDto> Decisions,
-    List<NotificationDto> Notifications,
-    List<ShipmentDto> Shipments,
-    ReasonCategory Category,
-    DateTime PurchasedAt,
-    List<ItemHistoryDto> ItemHistory
+    List<NotificationDto>? Notifications = null
 );
-
-// Simüle edilmiş kargo gönderisi
-public record ShipmentDto(ShipmentDirection Direction, string TrackingNumber, ShipmentStatus Status, DateTime UpdatedAt);
-
-// Aynı ürün için açılmış diğer talepler
-public record ItemHistoryDto(Guid Id, CaseType Type, CaseStatus Status, Resolution? Resolution, DateTime CreatedAt);
-
-// "Yeni Talep" formunda gösterilen geçerli kurallar
-public record PolicyInfo(int ReturnDays, int WarrantyMonths);
 
 // Müşteriye gönderilen (simüle edilmiş) bildirim
 public record NotificationDto(DateTime At, string Message);
@@ -100,12 +85,7 @@ public record DashboardStats(
     int OpenCases,
     int ResolvedToday,
     double AvgProcessingDays,
-    List<TopReason> TopReasons,
-    List<TopProduct> TopProducts,
-    List<CaseSummary> OverdueCases,
-    int OverdueAfterDays
+    List<TopReason> TopReasons
 );
 
 public record TopReason(string Reason, int Count);
-
-public record TopProduct(string ProductName, int Count);

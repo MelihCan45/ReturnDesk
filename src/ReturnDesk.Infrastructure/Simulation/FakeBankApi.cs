@@ -9,9 +9,6 @@ public class FakeBankApi
     public int TransferCount => _references.Count;
 
     // 0 = başarılı, 1 = bu referansla zaten ödeme yapılmış
-    public int SendMoney(string reference, long amountInKurus)
-    {
-        lock (_references)
-            return _references.Add(reference) ? 0 : 1;
-    }
+    public int SendMoney(string reference, long amountInKurus) =>
+        _references.Add(reference) ? 0 : 1;
 }

@@ -1,4 +1,3 @@
-using ReturnDesk.Domain.Enums;
 using ReturnDesk.Domain.Policies;
 using ReturnDesk.Domain.Rules;
 
@@ -31,9 +30,7 @@ public class Order
         => _items.Add(new OrderItem(productName, unitPrice, itemId));
 
     // Hangi kuralın (strateji) kullanılacağını çağıran taraf seçer
-    public ReturnCase OpenCase(
-        Guid itemId, IEligibilityPolicy policy, string description, DateTime now,
-        ReasonCategory category = ReasonCategory.Other)
+    public ReturnCase OpenCase(Guid itemId, IEligibilityPolicy policy, string description, DateTime now)
     {
         var item = _items.FirstOrDefault(i => i.Id == itemId)
             ?? throw new DomainException("This item was not found in the order.");
@@ -41,6 +38,6 @@ public class Order
         if (!policy.IsEligible(PurchasedAt, now))
             throw new DomainException($"The eligibility period has expired ({policy.Name}).");
 
-        return item.OpenCase(policy.Type, policy.Name, description, now, category);
+        return item.OpenCase(policy.Type, policy.Name, description, now);
     }
 }

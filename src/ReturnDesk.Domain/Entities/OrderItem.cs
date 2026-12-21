@@ -23,7 +23,7 @@ public class OrderItem
 
     public bool IsRefunded => _cases.Any(c => c.Resolution == Resolution.Refund);
 
-    internal ReturnCase OpenCase(CaseType type, string policyName, string description, DateTime now, ReasonCategory category)
+    internal ReturnCase OpenCase(CaseType type, string policyName, string description, DateTime now)
     {
         if (IsRefunded)
             throw new DomainException("This item has already been refunded.");
@@ -34,7 +34,7 @@ public class OrderItem
         if (string.IsNullOrWhiteSpace(description))
             throw new DomainException("Issue description is required.");
 
-        var returnCase = new ReturnCase(Id, type, policyName, description, now, category);
+        var returnCase = new ReturnCase(Id, type, policyName, description, now);
         _cases.Add(returnCase);
         return returnCase;
     }

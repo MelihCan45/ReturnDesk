@@ -16,7 +16,7 @@
                         <option value="">Select an item...</option>
                         @foreach (var item in availableItems)
                         {
-                            <option value="@item.Id">@item.ProductName - @item.PricePaid.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US")) - bought @item.PurchasedAt.ToString("dd MMM yyyy")@UnitLabel(item)</option>
+                            <option value="@item.Id">@item.ProductName - @item.PricePaid.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</option>
                         }
                     </select>
                 </div>
@@ -26,20 +26,8 @@
                 <label class="col-sm-2 col-form-label">Request Type</label>
                 <div class="col-sm-10">
                     <select class="form-select" @bind="request.Type" required>
-                        <option value="Return">Return@(policies is null ? "" : $" ({policies.ReturnDays} days)")</option>
-                        <option value="Warranty">Warranty@(policies is null ? "" : $" ({policies.WarrantyMonths} months)")</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="row mb-3">
-                <label class="col-sm-2 col-form-label">Reason</label>
-                <div class="col-sm-10">
-                    <select class="form-select" @bind="request.Category" required>
-                        @foreach (var category in Enum.GetValues<ReasonCategory>())
-                        {
-                            <option value="@category">@DisplayText.Of(category)</option>
-                        }
+                        <option value="Return">Return (14 days)</option>
+                        <option value="Warranty">Warranty (24 months)</option>
                     </select>
                 </div>
             </div>
@@ -100,14 +88,6 @@
 @code {
     private CreateCaseRequest request = new();
     private List<OrderItemDto> availableItems = new();
-    private PolicyInfo? policies;
-
-    // Aynı üründen birden fazla alındıysa adetleri ayırt eder: "(unit 2)"
-    private string UnitLabel(OrderItemDto item)
-    {
-        var same = availableItems.Where(i => i.ProductName == item.ProductName && i.PurchasedAt == item.PurchasedAt).ToList();
-        return same.Count > 1 ? $" (unit {same.IndexOf(item) + 1})" : "";
-    }
     private const long MaxPhotoBytes = 5 * 1024 * 1024;
     private const int MaxPhotos = 5;
     private readonly List<UploadedPhoto> uploadedPhotos = new();
@@ -120,7 +100,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try { availableItems = await CaseApi.GetMyOrdersAsync(); policies = await CaseApi.GetPoliciesAsync(); }
+        try { availableItems = await CaseApi.GetMyOrdersAsync(); }
         catch (Exception ex) { errorMessage = "Could not load your purchased items: " + ex.Message; }
     }
 

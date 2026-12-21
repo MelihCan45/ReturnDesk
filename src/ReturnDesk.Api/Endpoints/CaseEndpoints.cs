@@ -12,7 +12,6 @@ public static class CaseEndpoints
         var group = app.MapGroup("/api/cases").WithTags("Cases").RequireAuthorization();
         group.MapGet("/", async (ClaimsPrincipal user, CaseService service) =>
             user.IsInRole("Staff") ? Results.Ok(await service.GetAllCasesAsync()) : Results.Forbid());
-        group.MapGet("/policies", (CaseService service) => Results.Ok(service.GetPolicyInfo()));
         group.MapGet("/my-orders", async (ClaimsPrincipal user, CaseService service) =>
         {
             var id = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
@@ -71,16 +70,11 @@ public static class CaseEndpoints
             try { var detail = await service.CreateCaseAsync(request, customerId, DateTime.Now); return Results.Created($"/api/cases/{detail.Id}", detail); }
             catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization("CustomerOnly");
-        group.MapPost("/{id:guid}/authorize", async (Guid id, AuthorizeCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.AuthorizeAsync(id, request with { Employee = StaffName(user) }, DateTime.Now))).RequireAuthorization("StaffOnly");
-        group.MapPost("/{id:guid}/reject", async (Guid id, RejectCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.RejectAsync(id, request with { Employee = StaffName(user) }, DateTime.Now))).RequireAuthorization("StaffOnly");
-        group.MapPost("/{id:guid}/receive", async (Guid id, ReceiveCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.ReceiveAsync(id, request with { Employee = StaffName(user) }, DateTime.Now))).RequireAuthorization("StaffOnly");
-        group.MapPost("/{id:guid}/resolve", async (Guid id, ResolveCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.ResolveAsync(id, request with { Employee = StaffName(user) }, DateTime.Now))).RequireAuthorization("StaffOnly");
-        // Kargo simülasyonu: aktif gönderiyi bir adım ilerletir (etiket -> yolda -> teslim edildi)
-        group.MapPost("/{id:guid}/shipment/advance", async (Guid id, CaseService service) => await RunStaff(() => service.AdvanceShipmentAsync(id, DateTime.Now))).RequireAuthorization("StaffOnly");
+        group.MapPost("/{id:guid}/authorize", async (Guid id, AuthorizeCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.AuthorizeAsync(id, request with { Employee = user.Identity?.Name ?? request.Employee }, DateTime.Now))).RequireAuthorization("StaffOnly");
+        group.MapPost("/{id:guid}/reject", async (Guid id, RejectCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.RejectAsync(id, request with { Employee = user.Identity?.Name ?? request.Employee }, DateTime.Now))).RequireAuthorization("StaffOnly");
+        group.MapPost("/{id:guid}/receive", async (Guid id, ReceiveCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.ReceiveAsync(id, request with { Employee = user.Identity?.Name ?? request.Employee }, DateTime.Now))).RequireAuthorization("StaffOnly");
+        group.MapPost("/{id:guid}/resolve", async (Guid id, ResolveCaseRequest request, ClaimsPrincipal user, CaseService service) => await RunStaff(() => service.ResolveAsync(id, request with { Employee = user.Identity?.Name ?? request.Employee }, DateTime.Now))).RequireAuthorization("StaffOnly");
     }
-    // Sorumlu çalışan her zaman token'dan alınır; istekte gönderilen isim dikkate alınmaz
-    private static string StaffName(ClaimsPrincipal user) =>
-        user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.Email) ?? user.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private static async Task<IResult> RunStaff(Func<Task<ReturnDesk.Application.Dtos.CaseDetail>> action)
     { try { return Results.Ok(await action()); } catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); } }
 }

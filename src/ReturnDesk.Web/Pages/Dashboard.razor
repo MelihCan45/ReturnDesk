@@ -14,18 +14,7 @@ else if (Auth.IsStaff && stats is not null)
         <div class="col-md-3"><div class="stat-card"><span>Avg. Processing Time</span><strong>@(stats.AvgProcessingDays < 1 ? $"{stats.AvgProcessingDays * 24:F1} hours" : $"{stats.AvgProcessingDays:F1} days")</strong></div></div>
         <div class="col-md-3"><div class="stat-card"><span>Total Cases</span><strong>@totalCases</strong></div></div>
     </div>
-    <div class="card p-3 mb-4">
-        <h5>Overdue Cases <small class="text-muted">(open for @stats.OverdueAfterDays days or more)</small></h5>
-        @if (stats.OverdueCases.Any())
-        {
-            <table class="table table-hover mb-0"><thead><tr><th>Product</th><th>Status</th><th>Waiting</th><th></th></tr></thead><tbody>
-                @foreach (var c in stats.OverdueCases) { <tr><td>@c.ProductName</td><td>@c.Status</td><td>@((int)(DateTime.Now - c.CreatedAt).TotalDays) days</td><td><a href="cases/@c.Id">Details</a></td></tr> }
-            </tbody></table>
-        }
-        else { <p class="text-muted mb-0">No overdue cases.</p> }
-    </div>
-    <div class="row g-3"><div class="col-md-6"><div class="card p-3"><h5>Most Reported Products</h5>@if (stats.TopProducts.Any()) { <ul class="list-group list-group-flush">@foreach (var p in stats.TopProducts) { <li class="list-group-item d-flex justify-content-between">@p.ProductName <span class="badge bg-primary">@p.Count</span></li> }</ul> } else { <p class="text-muted mb-0">No data yet.</p> }</div></div>
-    <div class="col-md-6"><div class="card p-3"><h5>Top Return Reasons</h5>@if (stats.TopReasons.Any()) { <ul class="list-group list-group-flush">@foreach (var reason in stats.TopReasons) { <li class="list-group-item d-flex justify-content-between">@ReasonText(reason.Reason) <span class="badge bg-primary">@reason.Count</span></li> }</ul> } else { <p class="text-muted mb-0">No data yet.</p> }</div></div></div>
+    <div class="card p-3"><h5>Top Return Reasons</h5>@if (stats.TopReasons.Any()) { <ul class="list-group list-group-flush">@foreach (var reason in stats.TopReasons) { <li class="list-group-item d-flex justify-content-between">@reason.Reason <span class="badge bg-primary">@reason.Count</span></li> }</ul> } else { <p class="text-muted mb-0">No data yet.</p> }</div>
 }
 else
 {
@@ -34,7 +23,6 @@ else
     @if (!myCases.Any()) { <div class="alert alert-info">You have not submitted any requests yet.</div> } else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Product</th><th>Type</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>@foreach (var c in myCases.OrderByDescending(x => x.CreatedAt).Take(5)) { <tr><td>@c.ProductName</td><td>@c.Type</td><td>@c.Status</td><td>@c.CreatedAt.ToString("MMM dd, yyyy")</td><td><a href="cases/@c.Id">Details</a></td></tr> }</tbody></table></div> }
 }
 @code {
-    private static string ReasonText(string reason) => Enum.TryParse<ReasonCategory>(reason, out var category) ? DisplayText.Of(category) : reason;
     private DashboardStats? stats; private List<CaseSummary> myCases = new(); private int totalCases; private bool loading = true; private string errorMessage = "";
     protected override async Task OnInitializedAsync()
     {

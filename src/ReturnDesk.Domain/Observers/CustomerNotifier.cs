@@ -6,14 +6,10 @@ namespace ReturnDesk.Domain.Observers;
 // Müşteriye giden tek bir bildirim
 public record CaseNotification(DateTime At, string Message);
 
-// Müşteri bildirimi (simülasyon: mesajlar listede tutulur, repository veritabanına yazar)
+// Müşteri bildirimi (simülasyon: mesajlar listede tutulur)
 public class CustomerNotifier : ICaseObserver
 {
-    private readonly List<CaseNotification> _notifications;
-
-    // history: talep veritabanından okunduğunda daha önce gönderilmiş bildirimler
-    public CustomerNotifier(IEnumerable<CaseNotification>? history = null) =>
-        _notifications = history?.ToList() ?? new();
+    private readonly List<CaseNotification> _notifications = new();
 
     public IReadOnlyList<CaseNotification> Notifications => _notifications;
 
@@ -22,8 +18,6 @@ public class CustomerNotifier : ICaseObserver
     // Durum değişikliği dışındaki bildirimler için (ör. "Talebiniz alındı")
     public void Notify(DateTime at, string message) =>
         _notifications.Add(new CaseNotification(at, message));
-
-    public void OnAnnouncement(ReturnCase returnCase, string message, DateTime at) => Notify(at, message);
 
     public void OnStatusChanged(ReturnCase returnCase, Decision decision)
     {

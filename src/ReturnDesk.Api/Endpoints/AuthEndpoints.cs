@@ -36,11 +36,10 @@ public static class AuthEndpoints
         {
             var user = await users.FindByEmailAsync(request.Email ?? string.Empty);
             if (user is null) return Results.Unauthorized();
-            var passwordCheck = await signIn.CheckPasswordSignInAsync(user, request.Password ?? string.Empty, lockoutOnFailure: true);
-            if (passwordCheck.IsLockedOut) return Results.Json(new { message = "Too many failed attempts. Try again in a few minutes." }, statusCode: StatusCodes.Status423Locked);
+            var passwordCheck = await signIn.CheckPasswordSignInAsync(user, request.Password ?? string.Empty, false);
             if (!passwordCheck.Succeeded) return Results.Unauthorized();
             var roles = await users.GetRolesAsync(user);
-            var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id), new(ClaimTypes.NameIdentifier, user.Id), new(ClaimTypes.Name, user.Email ?? user.Id), new(ClaimTypes.Email, user.Email ?? ""), new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()) };
+            var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id), new(ClaimTypes.NameIdentifier, user.Id), new(ClaimTypes.Email, user.Email ?? ""), new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()) };
             claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:Key"]!));
             var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

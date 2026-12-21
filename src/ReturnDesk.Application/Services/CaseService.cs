@@ -15,18 +15,11 @@ public class CaseService
     private readonly IOrderRepository _orders;
     private readonly RefundService _refunds;
 
-    private readonly IShippingService _shipping;
-    private readonly PolicyOptions _policies;
-
-    public CaseService(
-        ICaseRepository cases, IOrderRepository orders, RefundService refunds,
-        IShippingService shipping, PolicyOptions policies)
+    public CaseService(ICaseRepository cases, IOrderRepository orders, RefundService refunds)
     {
         _cases = cases;
         _orders = orders;
         _refunds = refunds;
-        _shipping = shipping;
-        _policies = policies;
     }
 
     // Müşteri yeni talep oluşturur
@@ -38,14 +31,16 @@ public class CaseService
         var order = await _orders.GetByItemIdForCustomerAsync(request.OrderItemId, customerUserId)
             ?? throw new DomainException("Order item not found.");
 
-        if (!Enum.IsDefined(request.Category))
-            throw new DomainException("Invalid reason category.");
-
-        // Policy seçimi: Return mı Warranty mi? Süreler ayarlardan gelir
-        IEligibilityPolicy policy = _policies.For(request.Type);
+        // Policy seçimi: Return mı Warranty mi?
+        IEligibilityPolicy policy = request.Type switch
+        {
+            CaseType.Return => new ReturnPolicy(14),
+            CaseType.Warranty => new WarrantyPolicy(24),
+            _ => throw new DomainException("Invalid request type.")
+        };
 
         // Order üzerinden case aç (strategy pattern kullanır)
-        var returnCase = order.OpenCase(request.OrderItemId, policy, request.Description, now, request.Category);
+        var returnCase = order.OpenCase(request.OrderItemId, policy, request.Description, now);
 
         // Observer: müşteri bu talebin durum değişikliklerinden haberdar edilir
         var notifier = new CustomerNotifier();
@@ -58,56 +53,67 @@ public class CaseService
 
         await _cases.AddAsync(returnCase);
 
-        return MapToDetail(returnCase, order);
+        return MapToDetail(returnCase, order.Items.First(i => i.Id == request.OrderItemId));
     }
 
-    // Personel onaylar; müşteriye iade kargo etiketi oluşturulur
+    // Personel onaylar
     public async Task<CaseDetail> AuthorizeAsync(Guid caseId, AuthorizeCaseRequest request, DateTime now)
     {
-        var returnCase = await GetCaseAsync(caseId);
+        var returnCase = await _cases.GetByIdAsync(caseId)
+            ?? throw new DomainException("Case not found.");
 
         returnCase.Authorize(request.Employee, request.Reason, now, request.Evidence);
-        Ship(returnCase, ShipmentDirection.ToWarehouse, now);
         await _cases.UpdateAsync(returnCase);
 
-        return await ToDetailAsync(returnCase);
+        var item = (await _orders.GetByItemIdAsync(returnCase.OrderItemId))?.Items.First(i => i.Id == returnCase.OrderItemId)
+            ?? throw new DomainException("Product not found.");
+
+        return MapToDetail(returnCase, item);
     }
 
     // Personel reddeder
     public async Task<CaseDetail> RejectAsync(Guid caseId, RejectCaseRequest request, DateTime now)
     {
-        var returnCase = await GetCaseAsync(caseId);
-        var itemIsInWarehouse = returnCase.Status == CaseStatus.Received;
+        var returnCase = await _cases.GetByIdAsync(caseId)
+            ?? throw new DomainException("Case not found.");
 
         returnCase.Reject(request.Employee, request.Reason, now, request.Evidence);
-        if (itemIsInWarehouse)
-            Ship(returnCase, ShipmentDirection.ToCustomer, now);  // Reddedilen ürün müşteriye geri gönderilir
         await _cases.UpdateAsync(returnCase);
 
-        return await ToDetailAsync(returnCase);
+        var item = (await _orders.GetByItemIdAsync(returnCase.OrderItemId))?.Items.First(i => i.Id == returnCase.OrderItemId)
+            ?? throw new DomainException("Product not found.");
+
+        return MapToDetail(returnCase, item);
     }
 
     // Depo ürünü alır
     public async Task<CaseDetail> ReceiveAsync(Guid caseId, ReceiveCaseRequest request, DateTime now)
     {
-        var returnCase = await GetCaseAsync(caseId);
+        var returnCase = await _cases.GetByIdAsync(caseId)
+            ?? throw new DomainException("Case not found.");
 
         returnCase.MarkReceived(request.Employee, request.Condition, now, request.Evidence);
         await _cases.UpdateAsync(returnCase);
 
-        return await ToDetailAsync(returnCase);
+        var item = (await _orders.GetByItemIdAsync(returnCase.OrderItemId))?.Items.First(i => i.Id == returnCase.OrderItemId)
+            ?? throw new DomainException("Product not found.");
+
+        return MapToDetail(returnCase, item);
     }
 
-    // Sonuçlandırma (para iadesi/değişim/onarım)
+    // Resolvedrma (para iadesi/değişim/onarım)
     public async Task<CaseDetail> ResolveAsync(Guid caseId, ResolveCaseRequest request, DateTime now)
     {
-        var returnCase = await GetCaseAsync(caseId);
-        var item = FindItem(await GetOrderAsync(returnCase.OrderItemId), returnCase.OrderItemId);
+        var returnCase = await _cases.GetByIdAsync(caseId)
+            ?? throw new DomainException("Case not found.");
+
+        var item = (await _orders.GetByItemIdAsync(returnCase.OrderItemId))?.Items.First(i => i.Id == returnCase.OrderItemId)
+            ?? throw new DomainException("Product not found.");
 
         if (request.Resolution == Resolution.Refund)
         {
             // Para iadesi: ödeme simülasyonu ve tekrar ödeme koruması RefundService içindedir
-            await _refunds.RefundAsync(item, returnCase, request.Employee, request.Reason, now, request.Evidence);
+            _refunds.Refund(item, returnCase, request.Employee, request.Reason, now, request.Evidence);
         }
         else
         {
@@ -119,29 +125,12 @@ public class CaseService
                 _ => throw new DomainException("Invalid resolution type.")
             };
 
-            var action = creator.Resolve(item, returnCase, request.Employee, request.Reason, now, request.Evidence);
-            if (action.ShipsToCustomer)
-                Ship(returnCase, ShipmentDirection.ToCustomer, now);
-            await _cases.UpdateAsync(returnCase);
+            creator.Resolve(item, returnCase, request.Employee, request.Reason, now, request.Evidence);
         }
-
-        return await ToDetailAsync(returnCase);
-    }
-
-    // Kargo simülasyonu: aktif gönderiyi bir sonraki duruma geçirir
-    public async Task<CaseDetail> AdvanceShipmentAsync(Guid caseId, DateTime now)
-    {
-        var returnCase = await GetCaseAsync(caseId);
-        var active = returnCase.ActiveShipment
-            ?? throw new DomainException("There is no active shipment for this case.");
-
-        returnCase.UpdateActiveShipment(_shipping.GetNextStatus(active.Status), now);
         await _cases.UpdateAsync(returnCase);
 
-        return await ToDetailAsync(returnCase);
+        return MapToDetail(returnCase, item);
     }
-
-    public PolicyInfo GetPolicyInfo() => new(_policies.ReturnDays, _policies.WarrantyMonths);
 
     public async Task<List<CaseSummary>> GetAllCasesAsync() => await _cases.GetAllSummariesAsync();
     public async Task<List<CaseSummary>> GetOpenCasesAsync() => await _cases.GetOpenCasesAsync();
@@ -168,29 +157,18 @@ public class CaseService
     public async Task<CaseDetail?> GetCaseDetailAsync(Guid id)
     {
         var returnCase = await _cases.GetByIdAsync(id);
-        return returnCase is null ? null : await ToDetailAsync(returnCase);
+        if (returnCase == null) return null;
+
+        var item = (await _orders.GetByItemIdAsync(returnCase.OrderItemId))?.Items.First(i => i.Id == returnCase.OrderItemId);
+        if (item == null) return null;
+
+        return MapToDetail(returnCase, item);
     }
 
-    public async Task<DashboardStats> GetDashboardStatsAsync() =>
-        await _cases.GetDashboardStatsAsync(_policies.OverdueAfterDays);
+    public async Task<DashboardStats> GetDashboardStatsAsync() => await _cases.GetDashboardStatsAsync();
 
-    private async Task<ReturnCase> GetCaseAsync(Guid id) =>
-        await _cases.GetByIdAsync(id) ?? throw new DomainException("Case not found.");
-
-    private async Task<Order> GetOrderAsync(Guid itemId) =>
-        await _orders.GetByItemIdAsync(itemId) ?? throw new DomainException("Product not found.");
-
-    private static OrderItem FindItem(Order order, Guid itemId) => order.Items.First(i => i.Id == itemId);
-
-    private void Ship(ReturnCase returnCase, ShipmentDirection direction, DateTime now) =>
-        returnCase.AddShipment(direction, _shipping.CreateShipment(direction), now);
-
-    private async Task<CaseDetail> ToDetailAsync(ReturnCase returnCase) =>
-        MapToDetail(returnCase, await GetOrderAsync(returnCase.OrderItemId));
-
-    private static CaseDetail MapToDetail(ReturnCase returnCase, Order order)
+    private static CaseDetail MapToDetail(ReturnCase returnCase, OrderItem item)
     {
-        var item = FindItem(order, returnCase.OrderItemId);
         return new CaseDetail(
             returnCase.Id,
             returnCase.OrderItemId,
@@ -207,15 +185,8 @@ public class CaseService
             returnCase.Observers
                 .OfType<CustomerNotifier>()
                 .SelectMany(n => n.Notifications)
+                .OrderBy(n => n.At)
                 .Select(n => new NotificationDto(n.At, n.Message))
-                .ToList(),
-            returnCase.Shipments.Select(s => new ShipmentDto(s.Direction, s.TrackingNumber, s.Status, s.UpdatedAt)).ToList(),
-            returnCase.Category,
-            order.PurchasedAt,
-            item.Cases
-                .Where(c => c.Id != returnCase.Id)
-                .OrderByDescending(c => c.CreatedAt)
-                .Select(c => new ItemHistoryDto(c.Id, c.Type, c.Status, c.Resolution, c.CreatedAt))
                 .ToList()
         );
     }

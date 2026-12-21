@@ -8,8 +8,8 @@ public abstract class ResolutionCreator
 {
     protected abstract IResolutionAction CreateAction();   // factory method
 
-    // Ortak akış: nesneyi üret, talebi sonuçlandır, müşteriye duyur
-    public IResolutionAction Resolve(
+    // Ortak akış: nesneyi üret, talebi sonuçlandır, mesajı döndür
+    public string Resolve(
         OrderItem item, ReturnCase returnCase, string employee, string reason, DateTime now, string? evidence = null)
     {
         if (returnCase.OrderItemId != item.Id)
@@ -17,7 +17,6 @@ public abstract class ResolutionCreator
 
         var action = CreateAction();
         returnCase.Resolve(action.Type, employee, reason, now, evidence);
-        returnCase.Announce(action.Describe(item), now);
-        return action;
+        return action.Describe(item);
     }
 }

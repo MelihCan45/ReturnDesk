@@ -22,7 +22,6 @@ public sealed class AuthService
     public async Task<(bool Success, string Message)> LoginAsync(string email, string password)
     {
         var response = await _http.PostAsJsonAsync("api/auth/login", new { email, password });
-        if (response.StatusCode == System.Net.HttpStatusCode.Locked) return (false, "Too many failed attempts. Try again in a few minutes.");
         if (!response.IsSuccessStatusCode) return (false, "Invalid email or password.");
         var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
         if (string.IsNullOrWhiteSpace(result?.token)) return (false, "The server did not return an access token.");
