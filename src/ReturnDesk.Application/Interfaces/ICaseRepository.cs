@@ -7,8 +7,9 @@ public interface ICaseRepository
     Task<List<CaseSummary>> GetAllSummariesAsync();
     Task<List<CaseSummary>> GetOpenCasesAsync();
     Task AddAsync(ReturnCase returnCase);
-    Task UpdateAsync(ReturnCase returnCase);
-    Task<DashboardStats> GetDashboardStatsAsync();
+    // beforeCommit: kayıt yazıldıktan sonra, işlem onaylanmadan önce çalışır; hata fırlatırsa kayıt geri alınır
+    Task UpdateAsync(ReturnCase returnCase, Action? beforeCommit = null);
+    Task<DashboardStats> GetDashboardStatsAsync(int overdueAfterDays);
 }
 public interface IOrderRepository
 {

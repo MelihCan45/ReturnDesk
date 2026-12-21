@@ -2,6 +2,7 @@ using ReturnDesk.Application.Services;
 using ReturnDesk.Domain.Entities;
 using ReturnDesk.Domain.Enums;
 using ReturnDesk.Domain.Policies;
+using ReturnDesk.Infrastructure.Persistence;
 using ReturnDesk.Infrastructure.Simulation;
 
 namespace ReturnDesk.UnitTests;
@@ -24,10 +25,11 @@ public class PaymentTests
     }
 
     [Fact]
-    public void Para_iadesi_odemeyi_yapip_talebi_sonuclandirir()
+    public async Task Para_iadesi_odemeyi_yapip_talebi_sonuclandirir()
     {
         var bank = new FakeBankApi();
-        var service = new RefundService(new FakeBankAdapter(bank));
+        var service = new RefundService(
+            new FakeBankAdapter(bank), new InMemoryCaseRepository(new InMemoryDataStore()));
         var order = new Order("Ali", Now.AddDays(-3));
         order.AddItem("Kulaklık", 500m);
         var item = order.Items[0];
@@ -35,7 +37,7 @@ public class PaymentTests
         returnCase.Authorize("Ayşe", "Süre uygun", Now);
         returnCase.MarkReceived("Mehmet", "Kutusu tam", Now);
 
-        service.Refund(item, returnCase, "Ayşe", "Arıza doğrulandı", Now);
+        await service.RefundAsync(item, returnCase, "Ayşe", "Arıza doğrulandı", Now);
 
         Assert.Equal(CaseStatus.Resolved, returnCase.Status);
         Assert.Equal(1, bank.TransferCount);

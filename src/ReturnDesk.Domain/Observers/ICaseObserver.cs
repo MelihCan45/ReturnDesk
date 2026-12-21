@@ -6,4 +6,7 @@ namespace ReturnDesk.Domain.Observers;
 public interface ICaseObserver
 {
     void OnStatusChanged(ReturnCase returnCase, Decision decision);
+
+    // Kargo hareketi veya sonuç açıklaması gibi diğer gelişmeler
+    void OnAnnouncement(ReturnCase returnCase, string message, DateTime at);
 }

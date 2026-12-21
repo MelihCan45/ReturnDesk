@@ -1,3 +1,4 @@
+using ReturnDesk.Application;
 using ReturnDesk.Application.Dtos;
 using ReturnDesk.Application.Services;
 using ReturnDesk.Domain.Enums;
@@ -17,9 +18,11 @@ public class CaseServiceTests
     {
         var store = new InMemoryDataStore();
         var bank = new FakeBankApi();
-        var refunds = new RefundService(new FakeBankAdapter(bank));
+        var cases = new InMemoryCaseRepository(store);
+        var refunds = new RefundService(new FakeBankAdapter(bank), cases);
         var service = new CaseService(
-            new InMemoryCaseRepository(store), new InMemoryOrderRepository(store), refunds);
+            cases, new InMemoryOrderRepository(store), refunds,
+            new FakeCargoAdapter(new FakeCargoApi()), new PolicyOptions());
         return (service, bank);
     }
 
@@ -106,13 +109,14 @@ public class CaseServiceTests
             new CreateCaseRequest(HeadphonesId, CaseType.Return, "Ses gelmiyor", new()), now);
 
         // Talep alındı bildirimi hemen oluşur
-        Assert.Single(created.Notifications!);
+        Assert.Single(created.Notifications);
 
         var detail = await service.AuthorizeAsync(
             created.Id, new AuthorizeCaseRequest("Ayşe", "Süre uygun"), now);
 
-        // Durum değişince ikinci bildirim eklenir
-        Assert.Equal(2, detail.Notifications!.Count);
+        // Onaylanınca durum ve iade kargosu bildirimi eklenir
+        Assert.Equal(3, detail.Notifications.Count);
         Assert.Contains("Authorized", detail.Notifications[1].Message);
+        Assert.Contains("tracking number", detail.Notifications[2].Message);
     }
 }

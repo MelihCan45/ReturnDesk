@@ -1,7 +1,7 @@
 using ReturnDesk.Application.Dtos;
 using ReturnDesk.Application.Interfaces;
+using ReturnDesk.Application.Services;
 using ReturnDesk.Domain.Entities;
-using ReturnDesk.Domain.Enums;
 
 namespace ReturnDesk.Infrastructure.Persistence;
 
@@ -56,7 +56,7 @@ public class InMemoryCaseRepository : ICaseRepository
                 item?.ProductName ?? "Bilinmiyor",
                 item?.PricePaid ?? 0,
                 c.Type, c.Status, c.Resolution,
-                c.PolicyName, c.CreatedAt, c.PhotoPaths.Count);
+                c.PolicyName, c.CreatedAt, c.PhotoPaths.Count, c.Category);
         }).OrderByDescending(c => c.CreatedAt).ToList();
 
         return Task.FromResult(summaries);
@@ -72,7 +72,7 @@ public class InMemoryCaseRepository : ICaseRepository
                 item?.ProductName ?? "Bilinmiyor",
                 item?.PricePaid ?? 0,
                 c.Type, c.Status, c.Resolution,
-                c.PolicyName, c.CreatedAt, c.PhotoPaths.Count);
+                c.PolicyName, c.CreatedAt, c.PhotoPaths.Count, c.Category);
         }).OrderByDescending(c => c.CreatedAt).ToList();
 
         return Task.FromResult(openCases);
@@ -84,35 +84,25 @@ public class InMemoryCaseRepository : ICaseRepository
         return Task.CompletedTask;
     }
 
-    public Task UpdateAsync(ReturnCase returnCase)
+    public Task UpdateAsync(ReturnCase returnCase, Action? beforeCommit = null)
     {
+        beforeCommit?.Invoke();
         var index = _store.Cases.FindIndex(c => c.Id == returnCase.Id);
         if (index >= 0) _store.Cases[index] = returnCase;
         return Task.CompletedTask;
     }
 
-    public Task<DashboardStats> GetDashboardStatsAsync()
+    public async Task<DashboardStats> GetDashboardStatsAsync(int overdueAfterDays)
     {
-        var openCount = _store.Cases.Count(c => c.IsOpen);
-        var resolvedToday = _store.Cases.Count(c =>
-            c.Status == CaseStatus.Resolved &&
-            c.Decisions.Any(d => d.DecidedAt.Date == DateTime.Today));
-
-        var avgDays = _store.Cases
-            .Where(c => c.Status == CaseStatus.Resolved)
-            .Select(c => (c.Decisions.Last().DecidedAt - c.CreatedAt).TotalDays)
-            .DefaultIfEmpty(0)
-            .Average();
-
-        var topReasons = _store.Cases
-            .SelectMany(c => c.Decisions)
-            .GroupBy(d => d.Reason)
-            .Select(g => new TopReason(g.Key, g.Count()))
-            .OrderByDescending(r => r.Count)
-            .Take(5)
+        var rows = (await GetAllSummariesAsync())
+            .Select(s =>
+            {
+                var c = _store.Cases.First(x => x.Id == s.Id);
+                return new DashboardRow(s, c.IsOpen ? null : c.Decisions[^1].DecidedAt);
+            })
             .ToList();
 
-        return Task.FromResult(new DashboardStats(openCount, resolvedToday, avgDays, topReasons));
+        return DashboardBuilder.Build(rows, overdueAfterDays, DateTime.Now);
     }
 }
 

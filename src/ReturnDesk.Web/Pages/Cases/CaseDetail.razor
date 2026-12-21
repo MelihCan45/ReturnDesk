@@ -48,6 +48,47 @@ else
         </div>
 
         <div class="col-md-4">
+            @if (detail.Shipments.Any())
+            {
+                <div class="card mb-3">
+                    <div class="card-header"><h5 class="mb-0">Shipments</h5></div>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var s in detail.Shipments)
+                        {
+                            <li class="list-group-item">
+                                <div class="d-flex justify-content-between">
+                                    <span>@(s.Direction == ShipmentDirection.ToWarehouse ? "To warehouse" : "To customer")</span>
+                                    <span class="badge @(s.Status == ShipmentStatus.Delivered ? "bg-success" : "bg-secondary")">@DisplayText.Of(s.Status)</span>
+                                </div>
+                                <small class="text-muted">@s.TrackingNumber, updated @s.UpdatedAt.ToString("MMM dd, hh:mm tt")</small>
+                            </li>
+                        }
+                    </ul>
+                    @if (Auth.IsStaff && detail.Shipments.Any(s => s.Status != ShipmentStatus.Delivered))
+                    {
+                        <div class="card-body">
+                            <button class="btn btn-outline-primary btn-sm w-100" disabled="@isProcessing" @onclick="OnAdvanceShipment">Simulate next delivery update</button>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (detail.ItemHistory.Any())
+            {
+                <div class="card mb-3">
+                    <div class="card-header"><h5 class="mb-0">Other requests for this item</h5></div>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var h in detail.ItemHistory)
+                        {
+                            <li class="list-group-item">
+                                <a href="cases/@h.Id">@GetTypeText(h.Type), @h.CreatedAt.ToString("MMM dd, yyyy")</a><br />
+                                <small class="text-muted">@GetStatusText(h.Status)@(h.Resolution is { } r ? $" ({GetResolutionText(r)})" : "")</small>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+
             @if (!string.IsNullOrEmpty(errorMessage))
             {
                 <div class="alert alert-danger">@errorMessage</div>
@@ -76,8 +117,7 @@ else
                     </div>
                     <div class="card-body">
                         <div class="mb-3">
-                            <label class="form-label">Staff Name</label>
-                            <input type="text" class="form-control" placeholder="Your name" @bind="employee" @bind:event="oninput" />
+                            <span class="text-muted small">Recorded as: <strong>@Auth.Email</strong></span>
                         </div>
 
                         @if (detail.Status == CaseStatus.Received)
@@ -127,6 +167,7 @@ else
                         else if (detail.Status == CaseStatus.Received)
                         {
                             <button class="btn btn-success w-100" disabled="@(!CanResolve || isProcessing)" @onclick="OnResolve">Resolve Case</button>
+                            <button class="btn btn-outline-danger w-100 mt-2" disabled="@(!CanDecide || isProcessing)" @onclick="OnReject">Reject and send item back</button>
                             @if (selectedResolution == "Refund")
                             {
                                 <small class="text-muted d-block mt-2">Refunds are simulated; duplicate refunds for the same item are prevented.</small>
@@ -142,7 +183,6 @@ else
 @code {
     [Parameter] public Guid id { get; set; }
     private ReturnDesk.Web.Services.CaseDetail? detail;
-    private string employee = "";
     private string reason = "";
     private string evidence = "";
     private string receiveCondition = "";
@@ -150,9 +190,8 @@ else
     private string errorMessage = "";
     private bool isProcessing = false;
 
-    private bool HasEmployee => !string.IsNullOrWhiteSpace(employee);
-    private bool CanDecide => HasEmployee && !string.IsNullOrWhiteSpace(reason);
-    private bool CanReceive => HasEmployee && !string.IsNullOrWhiteSpace(receiveCondition);
+    private bool CanDecide => !string.IsNullOrWhiteSpace(reason);
+    private bool CanReceive => !string.IsNullOrWhiteSpace(receiveCondition);
     private bool CanResolve => CanDecide && !string.IsNullOrWhiteSpace(selectedResolution);
 
     private string PanelTitle => detail?.Status switch
@@ -173,7 +212,7 @@ else
 
     private string ReasonLabel => detail?.Status == CaseStatus.Received ? "Reason (why this resolution?)" : "Reason";
 
-    protected override async Task OnInitializedAsync() { employee = Auth.Email ?? ""; await LoadDetail(); }
+    protected override async Task OnParametersSetAsync() { detail = null; errorMessage = ""; await LoadDetail(); }
 
     private async Task LoadDetail()
     {
@@ -227,6 +266,8 @@ else
         builder.AddAttribute(17, "class", "row mb-0");
         AddDlItem(builder, "Amount", detail.PricePaid.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US")), true);
         AddDlItem(builder, "Policy", detail.PolicyName);
+        AddDlItem(builder, "Reason", DisplayText.Of(detail.Category));
+        AddDlItem(builder, "Purchased", detail.PurchasedAt.ToString("MMM dd, yyyy"));
         AddDlItem(builder, "Created", detail.CreatedAt.ToString("MMM dd, yyyy hh:mm tt"));
         builder.OpenElement(18, "dt");
         builder.AddAttribute(19, "class", "col-sm-3");
@@ -401,15 +442,17 @@ else
 
     private Task OnAuthorize() =>
         !CanDecide ? Task.CompletedTask : Run(() => CaseApi.AuthorizeAsync(
-            detail!.Id, new AuthorizeCaseRequest(employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+            detail!.Id, new AuthorizeCaseRequest(reason.Trim(), NullIfEmpty(evidence))));
 
     private Task OnReject() =>
         !CanDecide ? Task.CompletedTask : Run(() => CaseApi.RejectAsync(
-            detail!.Id, new RejectCaseRequest(employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+            detail!.Id, new RejectCaseRequest(reason.Trim(), NullIfEmpty(evidence))));
+
+    private Task OnAdvanceShipment() => Run(() => CaseApi.AdvanceShipmentAsync(detail!.Id));
 
     private Task OnReceive() =>
         !CanReceive ? Task.CompletedTask : Run(() => CaseApi.ReceiveAsync(
-            detail!.Id, new ReceiveCaseRequest(employee.Trim(), receiveCondition.Trim(), NullIfEmpty(evidence))));
+            detail!.Id, new ReceiveCaseRequest(receiveCondition.Trim(), NullIfEmpty(evidence))));
 
     private Task OnResolve()
     {
@@ -417,7 +460,7 @@ else
 
         var resolution = Enum.Parse<Resolution>(selectedResolution);
         return Run(() => CaseApi.ResolveAsync(
-            detail!.Id, new ResolveCaseRequest(resolution, employee.Trim(), reason.Trim(), NullIfEmpty(evidence))));
+            detail!.Id, new ResolveCaseRequest(resolution, reason.Trim(), NullIfEmpty(evidence))));
     }
 
     private string GetTypeBadge(CaseType type) => type == CaseType.Return ? "bg-warning text-dark" : "bg-info";

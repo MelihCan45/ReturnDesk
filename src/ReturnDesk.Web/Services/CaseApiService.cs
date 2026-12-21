@@ -66,6 +66,11 @@ public class CaseApiService : ICaseApiService
     public Task<CaseDetail?> ResolveAsync(Guid id, ResolveCaseRequest request) =>
         PostAsync($"api/cases/{id}/resolve", request);
 
+    public Task<CaseDetail?> AdvanceShipmentAsync(Guid id) =>
+        PostAsync($"api/cases/{id}/shipment/advance", new { });
+
+    public Task<PolicyInfo?> GetPoliciesAsync() => GetAsync<PolicyInfo>("api/cases/policies");
+
     public async Task<string> UploadPhotoAsync(byte[] data, string fileName, string contentType)
     {
         using var content = new MultipartFormDataContent();
